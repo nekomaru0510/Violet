@@ -84,7 +84,7 @@ pub fn do_guest_store_page_fault(sp: *mut usize) {
 
     match vm.dev.write().write(fault_paddr, val) {
         None => {
-            vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+            let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
         Some(()) => {
             regs.epc = regs.epc + Instruction::len(inst);
@@ -103,7 +103,7 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
 
     match vm.dev.write().read(fault_paddr) {
         None => {
-            vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+            let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
         Some(x) => {
             regs.reg[Load::from_val(inst).dst()] = x;
@@ -114,7 +114,7 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
 
 pub fn do_guest_instruction_page_fault(_sp: *mut usize) {
     let vm = get_virtual_machine();
-    vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+    let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
 }
 
 pub fn do_supervisor_external_interrupt(_sp: *mut usize) {
@@ -184,6 +184,8 @@ pub fn boot_linux() {
         vmem.register(0x8020_0000, 0x9020_0000, 0x1000_0000);
         vmem.register(0x8220_0000, 0x8220_0000, 0x2_0000);    // FDT is mapped to physical memory.
         vmem.register(0x8810_0000, 0x8810_0000, 0x20_0000);    // initrd is also mapped to physical memory. The size is estimated from rootfs.img
+        // Passthrough
+        vmem.register(0x00, 0x00, 0x8000_0000);
     } // Drop vmem guard
     
     vm.mmu_enable();

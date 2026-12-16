@@ -34,7 +34,7 @@ pub fn do_guest_store_page_fault(sp: *mut usize) {
 
     match vm.dev.write().write(fault_paddr, val) {
         None => {
-            vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+            let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
         Some(()) => {
             regs.epc = regs.epc + Instruction::len(inst);
@@ -53,7 +53,7 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
 
     match vm.dev.write().read(fault_paddr) {
         None => {
-            vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+            let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
         Some(x) => {
             regs.reg[Load::from_val(inst).dst()] = x;
@@ -64,7 +64,7 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
 
 pub fn do_guest_instruction_page_fault(_sp: *mut usize) {
     let vm = get_virtual_machine();
-    vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
+    let _ = vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
 }
 
 pub fn do_supervisor_timer_interrupt(_sp: *mut usize) {
@@ -99,6 +99,8 @@ fn boot_freertos() {
     {
         let mut vmem_map = vm.mem.write();
         vmem_map.register(0x8000_0000, 0xc000_0000, 0x1000_0000);
+        // Passthrough
+        vmem_map.register(0x00, 0x00, 0x8000_0000);
     } // Drop vmem_map
     
     vm.mmu_enable();

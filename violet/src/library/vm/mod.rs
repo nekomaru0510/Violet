@@ -72,19 +72,21 @@ impl VirtualMachine {
         Hyp::set_paging_mode(PagingMode::Sv48x4);
     }
 
-    pub fn map_guest_page(&self, guest_paddr: usize) {
+    pub fn map_guest_page(&self, guest_paddr: usize) -> Result<(), &'static str> {
         match self.mem.read().get(guest_paddr) {
             None => {
-                // Pass through addresses that are not set
+                // Pass through addresses that are not set (Disabled now)
                 // [todo fix] fix size 0x1000
-                Hyp::map_vaddr(guest_paddr, guest_paddr, 0x1000);
+                // Hyp::map_vaddr(guest_paddr, guest_paddr, 0x1000);
+                Err("Invalid guest physical address")
             }
             Some(m) => {
                 match m.get_paddr(guest_paddr) {
-                    None => {}
+                    None => {Ok(())}
                     Some(r) => {
                         // [todo fix] fix size 0x1000
                         Hyp::map_vaddr(r, guest_paddr, 0x1000);
+                        Ok(())
                     }
                 }
             }
