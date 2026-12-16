@@ -39,10 +39,24 @@ impl VirtualCpuMap {
         self.vcpus.push(VirtualCpu::new(vcpuid));
     }
 
-    /// Return the ID of the virtual CPU currently running
+    /// Return the ID of the virtual CPU currently running,
+    /// or usize::MAX if no vCPU is assigned to this physical CPU
     pub fn get_vcpuid(&self) -> usize {
         let pcpuid = Arch::get_cpuid();
-        self.p2v_cpu.get(pcpuid).and_then(|x| *x).unwrap_or(0)
+        self.p2v_cpu.get(pcpuid).and_then(|x| *x).unwrap_or(usize::MAX)
+    }
+
+    /// Return the ID of the physical CPU running the given vCPU,
+    /// or usize::MAX if the vCPU is not assigned
+    pub fn get_pcpuid(&self, vcpuid: usize) -> usize {
+        self.p2v_cpu
+            .iter()
+            .position(|x| *x == Some(vcpuid))
+            .unwrap_or(usize::MAX) // Invalid
+    }
+
+    pub fn get_vcpu_count(&self) -> usize {
+        self.vcpus.len()
     }
 
     pub fn get(&self, vcpuid: usize) -> Option<&VirtualCpu> {
@@ -92,6 +106,8 @@ impl VirtualCpu {
     pub fn run(&mut self, regs: &mut <<Hyp as HypervisorT>::Context as TraitContext>::Registers) {
         // Restore registers
         self.context.switch(regs);
+        // Set the status to running
+        self.status = VcpuStatus::RUNNING;
     }
 
     pub fn set_vcpuid(&mut self, vcpuid: usize) {
