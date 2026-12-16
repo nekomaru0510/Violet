@@ -52,12 +52,12 @@ SECTIONS
         *(.system_config.start);
     } > RAM
 
-    .bss :
+    .bss (NOLOAD) :
     {
         *(.bss .bss.*);
     } > RAM
 
-    .heap :
+    .heap (NOLOAD) :
     {
         *(.heap .heap.*);
         . = ALIGN(0x1000);
@@ -66,7 +66,7 @@ SECTIONS
         __HEAP_END = .;
     } > RAM
 
-    .stack :
+    .stack (NOLOAD) :
     {
         *(.stack .stack.*)
         . = ALIGN(0x1000);
