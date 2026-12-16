@@ -20,7 +20,7 @@ pub fn vm_list(_args: &[&str]) {
     for i in 0..count {
         let vm = get_virtual_machine_by_id(i);
         println!("  VM[{}]: vm_id={} vcpu_count={} mem_map_entries={} dev_count={}",
-            i, vm.vm_id, vm.cpu.len(), vm.mem.len(), vm.dev.len());
+            i, vm.vm_id, vm.cpu.read().len(), vm.mem.read().len(), vm.dev.read().len());
     }
 }
 
@@ -38,7 +38,7 @@ pub fn vm_vcpu_count(args: &[&str]) {
         return;
     }
     let vm = get_virtual_machine_by_id(vmid);
-    println!("VM[{}] vCPU count: {}", vmid, vm.cpu.len());
+    println!("VM[{}] vCPU count: {}", vmid, vm.cpu.read().len());
 }
 
 /// Print the memory map for a specified VM.
@@ -55,9 +55,10 @@ pub fn vm_mem_map(args: &[&str]) {
         return;
     }
     let vm = get_virtual_machine_by_id(vmid);
-    println!("VM[{}] mem_map entries: {}", vmid, vm.mem.len());
+    let mem = vm.mem.read();
+    println!("VM[{}] mem_map entries: {}", vmid, mem.len());
 
-    for (i, entry) in vm.mem.iter().enumerate() {
+    for (i, entry) in mem.iter().enumerate() {
         println!("  {}: guest_paddr=0x{:x} host_paddr=0x{:x} size=0x{:x}",
             i, entry.paddr, entry.vaddr, entry.size);
     }

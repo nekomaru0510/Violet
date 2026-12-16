@@ -3,6 +3,7 @@
 
 //! VirtualMachine module provides core virtualization features for the Violet hypervisor.
 
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 pub mod vcpu;
@@ -16,22 +17,30 @@ use vdev::VirtualDevMap;
 use vmem::VirtualMemoryMap;
 use trap::TrapMap;
 
+use crate::arch::rv64::mmu::get_new_root_page_table_addr_x4;
+use crate::arch::rv64::PagingMode;
 use crate::arch::traits::hypervisor::HypervisorT;
 use crate::arch::traits::context::TraitContext;
 use crate::arch::traits::TraitCpu;
 use crate::environment::Arch;
 use crate::environment::Hyp;
+use crate::utils::sync::RwLock;
 
 /// VirtualMachine represents a single virtual machine instance.
+///
+/// With SMP guests, several pCPUs work on the same VirtualMachine at once,
+/// so each map is behind its own RwLock.
 pub struct VirtualMachine {
     /// Virtual CPU map for this VM
-    pub cpu: VirtualCpuMap,
+    pub cpu: RwLock<VirtualCpuMap>,
     /// Virtual memory map for this VM
-    pub mem: VirtualMemoryMap,
+    pub mem: RwLock<VirtualMemoryMap>,
     /// Virtual device map for this VM
-    pub dev: VirtualDevMap,
+    pub dev: RwLock<VirtualDevMap>,
     /// Trap handler map for this VM
-    pub trap: TrapMap,
+    pub trap: RwLock<TrapMap>,
+    /// Root page table (Sv48x4) shared by all vCPUs of this VM
+    pub root_table: RwLock<Option<usize>>,
     /// Virtual machine ID
     pub vm_id: usize,
 }
@@ -40,10 +49,11 @@ impl VirtualMachine {
     /// Create a new VirtualMachine instance with the given VM ID.
     pub fn new(vm_id: usize) -> VirtualMachine {
         VirtualMachine {
-            cpu: VirtualCpuMap::new(),
-            mem: VirtualMemoryMap::new(),
-            dev: VirtualDevMap::new(),
-            trap: TrapMap::new(),
+            cpu: RwLock::new(VirtualCpuMap::new()),
+            mem: RwLock::new(VirtualMemoryMap::new()),
+            dev: RwLock::new(VirtualDevMap::new()),
+            trap: RwLock::new(TrapMap::new()),
+            root_table: RwLock::new(None),
             vm_id,
         }
     }
@@ -55,25 +65,45 @@ impl VirtualMachine {
     }
 
     /// Run the virtual machine (jump to the current vCPU context).
-    pub fn run(&mut self) {
+    ///
+    /// The context is copied out of the lock before jumping, because the
+    /// jump does not return and the lock would never be released.
+    /// Panics if no vCPU context is set for the current pCPU.
+    pub fn run(&self) {
         // Set the VM ID to the current CPU before running
         Arch::get_mut_core().set_vm_id(self.vm_id);
-        match self.cpu.get(self.cpu.get_vcpuid()) {
-            None => (),
-            Some(v) => v.context.jump(),
+        let vcpuid = self.cpu.read().get_vcpuid();
+        let context = match self.cpu.read().get(vcpuid) {
+            None => None,
+            Some(v) => Some(v.context.clone()),
         };
+        match context {
+            None => {
+                // If no context is set, we cannot run the VM
+                panic!("No context set for vcpu {}", vcpuid);
+            }
+            Some(ctx) => ctx.jump(),
+        }
     }
 
     /// Enable MMU for the virtual machine.
+    ///
+    /// The root page table is allocated on the first call and reused by the
+    /// other vCPUs of this VM.
     pub fn mmu_enable(&self) {
-        Hyp::mmu_enable();
+        let mut root_table = self.root_table.write();
+        if root_table.is_none() {
+            *root_table = Some(get_new_root_page_table_addr_x4());
+        }
+        Hyp::set_table_addr(root_table.unwrap());
+        Hyp::set_paging_mode(PagingMode::Sv48x4);
     }
 
     /// Map a guest physical page to the host address space.
     ///
     /// * `guest_paddr` - Guest physical address to map
-    pub fn map_guest_page(&mut self, guest_paddr: usize) {
-        match self.mem.get(guest_paddr) {
+    pub fn map_guest_page(&self, guest_paddr: usize) {
+        match self.mem.read().get(guest_paddr) {
             None => {
                 // Pass through addresses that are not set
                 // [todo fix] fix size 0x1000
@@ -90,15 +120,45 @@ impl VirtualMachine {
             }
         }
     }
+
+    /// Return the ID of the physical CPU running the given vCPU,
+    /// or usize::MAX if the vCPU is not assigned.
+    pub fn get_pcpuid(&self, vcpuid: usize) -> usize {
+        self.cpu.read().get_pcpuid(vcpuid)
+    }
+
+    /// Return (hart_mask, hart_mask_base) of the physical harts from the
+    /// guest's (vhart_mask, vhart_mask_base) of an SBI call.
+    // [todo fix] limited CPU nums to usize::MAX + usize::BITS
+    pub fn vhart_mask_to_hart_mask(&self, vhart_mask: usize, vhart_mask_base: usize) -> (usize, usize) {
+        if vhart_mask_base == usize::MAX {
+            return (0, usize::MAX);
+        }
+        let mut hart_mask: usize = 0;
+        let vhart_mask = vhart_mask << vhart_mask_base;
+
+        for i in 0..self.cpu.read().get_vcpu_count() {
+            if (vhart_mask & (1 << i)) > 0 {
+                hart_mask |= 1 << self.get_pcpuid(i);
+            }
+        }
+        (hart_mask, 0)
+    }
 }
 
 /* Virtual Machine Table */
-/// VirtualMachineTable manages all virtual machines and their mapping to CPU cores.
-static mut VIRTUAL_MACHINE_TABLE: VirtualMachineTable = VirtualMachineTable::new();
+/// VirtualMachineTable manages all virtual machines.
+///
+/// Which VM a pCPU runs is held only by the pCPU itself (Rv64::vm_id,
+/// reached through sscratch), not by this table.
+static mut VIRTUAL_MACHINE_TABLE: RwLock<VirtualMachineTable> = RwLock::new(VirtualMachineTable::new());
+
+/// Shared reference to a virtual machine.
+pub type VirtualMachineRef = Arc<VirtualMachine>;
 
 struct VirtualMachineTable {
     /// List of all virtual machines
-    vms: Vec<VirtualMachine>,
+    vms: Vec<VirtualMachineRef>,
 }
 
 impl VirtualMachineTable {
@@ -112,22 +172,15 @@ impl VirtualMachineTable {
     /// Create a new virtual machine and return its ID.
     pub fn create(&mut self) -> usize {
         let id: usize = self.vms.len();
-        self.vms.push(VirtualMachine::new(id));
+        self.vms.push(Arc::new(VirtualMachine::new(id)));
         id
     }
 
-    /// Get a reference to a virtual machine by ID.
+    /// Get a shared reference to a virtual machine by ID.
     ///
     /// * `id` - Virtual machine ID
-    pub fn get(&self, id: usize) -> &VirtualMachine {
-        &self.vms[id]
-    }
-
-    /// Get a mutable reference to a virtual machine by ID.
-    ///
-    /// * `id` - Virtual machine ID
-    pub fn get_mut(&mut self, id: usize) -> &mut VirtualMachine {
-        &mut self.vms[id]
+    pub fn get(&self, id: usize) -> VirtualMachineRef {
+        self.vms[id].clone()
     }
 
     /// Get the current virtual machine ID for the running CPU.
@@ -148,19 +201,17 @@ impl VirtualMachineTable {
 }
 
 /* IF function */
-/// Create a new virtual machine and return its ID.
+/// Create a new virtual machine, assign it to the calling CPU and return its ID.
 pub fn create_virtual_machine() -> usize {
-    unsafe { VIRTUAL_MACHINE_TABLE.create() }
+    let id = unsafe { VIRTUAL_MACHINE_TABLE.write().create() };
+    set_current_vm_id(id);
+    id
 }
 
-/// Get a reference to the current virtual machine.
-pub fn get_virtual_machine() -> &'static VirtualMachine {
-    unsafe { VIRTUAL_MACHINE_TABLE.get(current_vm_id()) }
-}
-
-/// Get a mutable reference to the current virtual machine.
-pub fn get_mut_virtual_machine() -> &'static mut VirtualMachine {
-    unsafe { VIRTUAL_MACHINE_TABLE.get_mut(current_vm_id()) }
+/// Get a shared reference to the current virtual machine.
+pub fn get_virtual_machine() -> VirtualMachineRef {
+    let vm_id = current_vm_id();
+    unsafe { VIRTUAL_MACHINE_TABLE.read().get(vm_id) }
 }
 
 /// Get the current virtual machine ID for the running CPU.
@@ -178,17 +229,17 @@ pub fn set_current_vm_id(vm_id: usize) {
 
 /// Check if at least one virtual machine is ready.
 pub fn is_ready_virtual_machine() -> bool {
-    unsafe { VIRTUAL_MACHINE_TABLE.is_ready() }
+    unsafe { VIRTUAL_MACHINE_TABLE.read().is_ready() }
 }
 
-/// Get a reference to a virtual machine by its ID.
-pub fn get_virtual_machine_by_id(id: usize) -> &'static VirtualMachine {
-    unsafe { VIRTUAL_MACHINE_TABLE.get(id) }
+/// Get a shared reference to a virtual machine by its ID.
+pub fn get_virtual_machine_by_id(id: usize) -> VirtualMachineRef {
+    unsafe { VIRTUAL_MACHINE_TABLE.read().get(id) }
 }
 
 /// Get the number of registered virtual machines.
 pub fn get_virtual_machine_count() -> usize {
-    unsafe { VIRTUAL_MACHINE_TABLE.vms.len() }
+    unsafe { VIRTUAL_MACHINE_TABLE.read().vms.len() }
 }
 
 #[cfg(test)]
@@ -200,13 +251,13 @@ mod tests {
     fn test_vm_new() -> Result<(), &'static str> {
         let vm = VirtualMachine::new(0);
         // Check that maps are initialized (not None)
-        if vm.cpu.len() != 0 {
+        if vm.cpu.read().len() != 0 {
             return Err("test_vm_new: cpu map should be empty");
         }
-        if vm.mem.len() != 0 {
+        if vm.mem.read().len() != 0 {
             return Err("test_vm_new: mem map should be empty");
         }
-        if vm.dev.len() != 0 {
+        if vm.dev.read().len() != 0 {
             return Err("test_vm_new: dev map should be empty");
         }
         if vm.vm_id != 0 {
@@ -219,12 +270,12 @@ mod tests {
     #[test_case]
     fn test_vm_table_create_and_get() -> Result<(), &'static str> {
         unsafe {
-            let id = VIRTUAL_MACHINE_TABLE.create();
-            let vm = VIRTUAL_MACHINE_TABLE.get(id);
+            let id = VIRTUAL_MACHINE_TABLE.write().create();
+            let vm = VIRTUAL_MACHINE_TABLE.read().get(id);
             if id != 0 {
                 return Err("test_vm_table_create_and_get: first VM id should be 0");
             }
-            if vm.cpu.len() != 0 {
+            if vm.cpu.read().len() != 0 {
                 return Err("test_vm_table_create_and_get: cpu map should be empty");
             }
             if vm.vm_id != id {
@@ -239,8 +290,8 @@ mod tests {
     fn test_vm_table_is_ready() -> Result<(), &'static str> {
         unsafe {
             // After creation, should be ready
-            VIRTUAL_MACHINE_TABLE.create();
-            if !VIRTUAL_MACHINE_TABLE.is_ready() {
+            VIRTUAL_MACHINE_TABLE.write().create();
+            if !VIRTUAL_MACHINE_TABLE.read().is_ready() {
                 return Err("test_vm_table_is_ready: should be ready after create");
             }
         }
@@ -274,7 +325,7 @@ mod tests {
     /// Test VirtualMachine::map_guest_page() with unmapped address
     #[test_case]
     fn test_vm_map_guest_page_unmapped() -> Result<(), &'static str> {
-        let mut vm = VirtualMachine::new(0);
+        let vm = VirtualMachine::new(0);
         // Should not panic
         vm.map_guest_page(0xdeadbeef);
         Ok(())
@@ -283,8 +334,8 @@ mod tests {
     /// Test VirtualMachine::map_guest_page() with mapped address
     #[test_case]
     fn test_vm_map_guest_page_mapped() -> Result<(), &'static str> {
-        let mut vm = VirtualMachine::new(0);
-        vm.mem.register(0x1000, 0x2000, 0x1000);
+        let vm = VirtualMachine::new(0);
+        vm.mem.write().register(0x1000, 0x2000, 0x1000);
         vm.map_guest_page(0x1000);
         Ok(())
     }
@@ -293,7 +344,7 @@ mod tests {
     #[test_case]
     fn test_vm_table_current_id() -> Result<(), &'static str> {
         unsafe {
-            let id = VIRTUAL_MACHINE_TABLE.current_id();
+            let id = VIRTUAL_MACHINE_TABLE.read().current_id();
             if id != 0 {
                 return Err("test_vm_table_current_id: default current_id should be 0");
             }

@@ -14,7 +14,7 @@ extern crate violet;
 extern crate vmmode;
 
 use violet::library::vm::vdev::vclint::VClint;
-use violet::library::vm::{create_virtual_machine, get_mut_virtual_machine};
+use violet::library::vm::{create_virtual_machine, get_virtual_machine};
 use violet::library::vshell::VShell;
 
 use violet::arch::rv64::extension::hypervisor::Hext;
@@ -35,12 +35,12 @@ pub fn do_ecall_from_vsmode(sp: *mut usize) {
 
 pub fn do_guest_store_page_fault(sp: *mut usize) {
     let regs = Registers::from(sp);
-    let vm = get_mut_virtual_machine();
+    let vm = get_virtual_machine();
     let fault_paddr = Hext::get_vs_fault_paddr() as usize;
-    let inst = Instruction::fetch(vm.mem.get_paddr(regs.epc).unwrap());
+    let inst = Instruction::fetch(vm.mem.read().get_paddr(regs.epc).unwrap());
     let val = Store::from_val(inst).store_value(regs);
 
-    match vm.dev.write(fault_paddr, val) {
+    match vm.dev.write().write(fault_paddr, val) {
         None => {
             vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
@@ -50,16 +50,16 @@ pub fn do_guest_store_page_fault(sp: *mut usize) {
                 Interrupt::VIRTUAL_SUPERVISOR_EXTERNAL_INTERRUPT,
             ));
         }
-    }
+    };
 }
 
 pub fn do_guest_load_page_fault(sp: *mut usize) {
     let regs = Registers::from(sp);
-    let vm = get_mut_virtual_machine();
+    let vm = get_virtual_machine();
     let fault_paddr = Hext::get_vs_fault_paddr() as usize;
-    let inst = Instruction::fetch(vm.mem.get_paddr(regs.epc).unwrap());
+    let inst = Instruction::fetch(vm.mem.read().get_paddr(regs.epc).unwrap());
 
-    match vm.dev.read(fault_paddr) {
+    match vm.dev.write().read(fault_paddr) {
         None => {
             vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
         },
@@ -67,11 +67,11 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
             regs.reg[Load::from_val(inst).dst()] = x;
             regs.epc = regs.epc + Instruction::len(inst);
         }
-    }
+    };
 }
 
 pub fn do_guest_instruction_page_fault(_sp: *mut usize) {
-    let vm = get_mut_virtual_machine();
+    let vm = get_virtual_machine();
     vm.map_guest_page(Hext::get_vs_fault_paddr() as usize);
 }
 
@@ -88,27 +88,30 @@ pub fn do_supervisor_timer_interrupt(_sp: *mut usize) {
 fn boot_freertos() {
     /* Setup virtual machine */
     create_virtual_machine();
-    let mut vm = get_mut_virtual_machine();
+    let vm = get_virtual_machine();
     vm.reset();
 
     /* CPU */
-    vm.cpu.register(0, 0); /* vcpu0 ... pcpu0 */
-    match vm.cpu.get_mut(0) {
-        None => (),
-        Some(v) => {
-            v.context.set(JUMP_ADDR, 0x8000_0000);
+    {
+        let mut vcpu_map = vm.cpu.write();
+        vcpu_map.register(0, 0); /* vcpu0 ... pcpu0 */
+        match vcpu_map.get_mut(0) {
+            None => (),
+            Some(v) => {
+                v.context.set(JUMP_ADDR, 0x8000_0000);
+            }
         }
-    }
+    } // Drop vcpu_map
     
     /* RAM */
-    vm.mem.register(0x8000_0000, 0xc000_0000, 0x1000_0000);
+    vm.mem.write().register(0x8000_0000, 0xc000_0000, 0x1000_0000);
     vm.mmu_enable();
 
     /* MMIO */
-    vm.dev.register(0x0200_0000, 0x0001_0000, VClint::new());
+    vm.dev.write().register(0x0200_0000, 0x0001_0000, VClint::new());
     
     /* Register interrupt/exception handler */
-    if vm.trap.register_traps(
+    if vm.trap.write().register_traps(
         &[
             (TrapVector::SUPERVISOR_TIMER_INTERRUPT, do_supervisor_timer_interrupt),
             (TrapVector::LOAD_GUEST_PAGE_FAULT, do_guest_load_page_fault),
@@ -118,9 +121,9 @@ fn boot_freertos() {
     ) == Err(()) { panic!("Fail to register trap"); }
     
     /* Enable M-mode Virtualization */
-    vmmode::init(&mut vm);
+    vmmode::init(&vm);
 
-    vm.trap.register_trap(
+    vm.trap.write().register_trap(
         TrapVector::ENVIRONMENT_CALL_FROM_VSMODE,
         do_ecall_from_vsmode
     ).expect("Fail to register ecall trap");
