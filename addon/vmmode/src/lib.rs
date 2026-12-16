@@ -20,9 +20,7 @@ use violet::arch::rv64::trap::TrapVector;
 use violet::arch::rv64::instruction::Instruction;
 use violet::arch::rv64::regs::*;
 use violet::arch::rv64::instruction::ret::Ret;
-use violet::arch::traits::TraitArch;
 use violet::arch::traits::hypervisor::HypervisorT;
-use violet::environment::Arch;
 use core::ptr::write_unaligned;
 
 pub fn init(vm: &mut VirtualMachine) {
@@ -37,7 +35,8 @@ pub fn init(vm: &mut VirtualMachine) {
     ) == Err(()) { panic!("Fail to register trap"); }
 
     // Register virtual machine registers
-    match vm.cpu.get_mut(Arch::get_cpuid()) {
+    let vcpuid = vm.cpu.get_vcpuid();
+    match vm.cpu.get_mut(vcpuid) {
         None => {},
         Some(c) => {
             c.register(CsrNumber::Mhartid as usize, Vmhartid::new(c.get_vcpuid() as u64));
@@ -72,18 +71,33 @@ fn do_illegal_instruction(sp: *mut usize) {
                     // may be better to emulate mret instruction
                     // There is a possibility that the instruction alignment is not correct due to the compressed instruction
                     // -> use write_unaligned instead of write_volatile
-                    unsafe { write_unaligned(pepc as *mut usize, 0x10200073); }
+                    unsafe { write_unaligned(pepc as *mut u32, 0x10200073); }
                     return;
                 },
-                _ => Hext::redirect_to_guest(regs),
+                _ => {
+                    Hext::redirect_to_guest(regs);
+                    return;
+                },
             }
         }
         /* Csr access instruction */
         _ => {
-            /* read */
-            regs.reg[csr.dst()] = vm.cpu.get_mut(Arch::get_cpuid()).unwrap().vregs.get_mut(csr.csr()).unwrap().read() as usize;
-            /* write */
-            vm.cpu.get_mut(Arch::get_cpuid()).unwrap().vregs.get_mut(csr.csr()).unwrap().write(csr.write_val(regs.reg[csr.dst()], csr.imm(regs)) as u64);
+            let vcpuid = vm.cpu.get_vcpuid();
+            match vm.cpu.get_mut(vcpuid).unwrap().vregs.get_mut(csr.csr()) {
+                None => {
+                    // panic!("Csr access instruction: read: None");
+                    Hext::redirect_to_guest(regs);
+                    return;
+                },
+                Some(v) => {
+                    let read_val = v.read() as usize;
+                    let write_val = csr.write_val(read_val, csr.imm(regs));
+                    /* read */
+                    regs.reg[csr.dst()] = read_val;
+                    /* write */
+                    v.write(write_val as u64);
+                },
+            }
         }
     }
     regs.epc = regs.epc + Instruction::len(inst);
