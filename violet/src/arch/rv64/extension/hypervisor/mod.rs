@@ -203,7 +203,7 @@ impl Hext {
 
     // Raise a virtual interrupt to VS-mode
     pub fn assert_vsmode_interrupt(int_mask: usize) {
-        Hvip::set(int_mask as u64);
+        Hvip::set(Hvip::get() | int_mask as u64);
     }
 
     // Clear the interrupt of VS-mode
