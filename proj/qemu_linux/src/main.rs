@@ -79,7 +79,7 @@ pub fn do_guest_store_page_fault(sp: *mut usize) {
     let regs = Registers::from(sp);
     let vm = get_mut_virtual_machine();
     let fault_paddr = Hext::get_vs_fault_paddr() as usize;
-    let inst = Instruction::fetch(topaddr(regs.epc));
+    let inst = Instruction::fetch_in_vm(regs.epc);
     let val = Store::from_val(inst).store_value(regs);
 
     match vm.dev.write(fault_paddr, val) {
@@ -99,7 +99,7 @@ pub fn do_guest_load_page_fault(sp: *mut usize) {
     let regs = Registers::from(sp);
     let vm = get_mut_virtual_machine();
     let fault_paddr = Hext::get_vs_fault_paddr() as usize;
-    let inst = Instruction::fetch(topaddr(regs.epc));
+    let inst = Instruction::fetch_in_vm(regs.epc);
 
     match vm.dev.read(fault_paddr) {
         None => {
