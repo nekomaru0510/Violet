@@ -24,6 +24,7 @@ use heap::init_allocater;
 use init_calls::*;
 use sched::fifo::FifoScheduler;
 use syscall::vsi::create_task;
+use spin::Mutex;
 use task::Task;
 
 use traits::dispatcher::TraitDispatcher;
@@ -95,12 +96,12 @@ use alloc::boxed::Box;
 use heap::{TraitHeap, HEAP};
 
 pub struct Kernel {
-    heap: Box<&'static mut (dyn TraitHeap + 'static)>,
+    heap: Mutex<Box<&'static mut (dyn TraitHeap + 'static)>>,
 }
 
 impl Kernel {
     pub fn new(heap: Box<&'static mut (dyn TraitHeap + 'static)>) -> Self {
-        Kernel { heap }
+        Kernel { heap: Mutex::new(heap) }
     }
 
     pub fn create_custom_kernel(container_id: usize) -> Self {
