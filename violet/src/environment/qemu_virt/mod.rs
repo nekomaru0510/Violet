@@ -7,6 +7,9 @@
 /// shift in arch/rv64/boot.rs
 pub const STACK_SIZE: usize = 0x8000;
 
+/// Number of harts; sizes the per-hart pools (e.g. the Sv48x4 root page tables)
+pub const NUM_OF_CPUS: usize = 2;
+
 #[cfg(target_arch = "riscv64")]
 mod riscv64 {
     use crate::arch::rv64::Rv64;
