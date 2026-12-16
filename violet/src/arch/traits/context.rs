@@ -5,7 +5,7 @@
 
 use super::registers::TraitRegisters;
 
-pub trait TraitContext {
+pub trait TraitContext: Clone {
     type Registers: TraitRegisters;
     fn new() -> Self;
     fn switch(&mut self, regs: &mut Self::Registers);

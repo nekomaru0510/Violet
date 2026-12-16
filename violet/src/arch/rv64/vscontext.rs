@@ -12,6 +12,7 @@ use crate::arch::rv64::Rv64;
 use crate::arch::traits::context::TraitContext;
 use crate::arch::traits::registers::TraitRegisters;
 
+#[derive(Clone, Copy)]
 pub struct VsContext {
     regs: Registers,
     sepc: usize,
