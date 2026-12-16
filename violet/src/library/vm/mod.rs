@@ -101,20 +101,25 @@ impl VirtualMachine {
 
     /// Map a guest physical page to the host address space.
     ///
+    /// Only addresses in a registered region are mapped. Passthrough (1:1)
+    /// regions must be registered explicitly, e.g. `mem.register(x, x, size)`.
+    ///
     /// * `guest_paddr` - Guest physical address to map
-    pub fn map_guest_page(&self, guest_paddr: usize) {
+    pub fn map_guest_page(&self, guest_paddr: usize) -> Result<(), &'static str> {
         match self.mem.read().get(guest_paddr) {
             None => {
-                // Pass through addresses that are not set
+                // Pass through addresses that are not set (Disabled now)
                 // [todo fix] fix size 0x1000
-                Hyp::map_vaddr(guest_paddr, guest_paddr, 0x1000);
+                // Hyp::map_vaddr(guest_paddr, guest_paddr, 0x1000);
+                Err("Invalid guest physical address")
             }
             Some(m) => {
                 match m.get_paddr(guest_paddr) {
-                    None => {}
+                    None => {Ok(())}
                     Some(r) => {
                         // [todo fix] fix size 0x1000
                         Hyp::map_vaddr(r, guest_paddr, 0x1000);
+                        Ok(())
                     }
                 }
             }
@@ -326,9 +331,11 @@ mod tests {
     #[test_case]
     fn test_vm_map_guest_page_unmapped() -> Result<(), &'static str> {
         let vm = VirtualMachine::new(0);
-        // Should not panic
-        vm.map_guest_page(0xdeadbeef);
-        Ok(())
+        // An unregistered address is no longer identity-mapped
+        match vm.map_guest_page(0xdeadbeef) {
+            Err(_) => Ok(()),
+            Ok(()) => Err("test_vm_map_guest_page_unmapped: unregistered address should fail"),
+        }
     }
 
     /// Test VirtualMachine::map_guest_page() with mapped address
@@ -336,8 +343,7 @@ mod tests {
     fn test_vm_map_guest_page_mapped() -> Result<(), &'static str> {
         let vm = VirtualMachine::new(0);
         vm.mem.write().register(0x1000, 0x2000, 0x1000);
-        vm.map_guest_page(0x1000);
-        Ok(())
+        vm.map_guest_page(0x1000)
     }
 
     /// Test VirtualMachineTable::current_id() returns 0 for default
