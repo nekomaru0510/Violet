@@ -73,7 +73,7 @@ impl Instruction {
         }
     }
 
-    pub fn sret(next_addr: usize, arg1: usize, arg2: usize) {
+    pub fn sret(next_addr: usize, arg1: usize, arg2: usize) -> !{
         if next_addr == 0 {
             unsafe {
                 asm! ("
@@ -84,7 +84,7 @@ impl Instruction {
                 1:
                         nop
                 ",
-                options(nostack)
+                options(nostack, noreturn)
                 );
             }
         } else {
@@ -97,7 +97,7 @@ impl Instruction {
                         sret
                 ",
                 in(reg) next_addr, in(reg) arg1, in(reg) arg2,
-                options(nostack)
+                options(nostack, noreturn)
                 );
             }
         }
