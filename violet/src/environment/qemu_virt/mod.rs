@@ -3,6 +3,10 @@
 
 //! QEMU virt board/environment specific constants
 
+/// Per-core stack size; must match __STACK_SHIFT in config/ld/base.ld and the
+/// shift in arch/rv64/boot.rs
+pub const STACK_SIZE: usize = 0x8000;
+
 #[cfg(target_arch = "riscv64")]
 mod riscv64 {
     use crate::arch::rv64::Rv64;

@@ -16,6 +16,7 @@ pub mod vscontext;
 use crate::system::init_system;
 use crate::system::enter_container;
 use crate::system::config;
+use crate::environment::STACK_SIZE;
 
 use super::traits::TraitCpu;
 use super::traits::TraitArch;
@@ -54,10 +55,12 @@ pub enum PagingMode {
     Sv57x4 = 10,
 }
 
+#[repr(C)]
 pub struct Rv64 {
     cpu_id: u64,
     sp: usize,
     tmp0: usize,
+    stacksize: usize,
     status: CpuStatus,
     container_id: usize,
     trap: TrapVector,
@@ -196,6 +199,7 @@ impl Rv64 {
             cpu_id: id,
             sp: 0x0,
             tmp0: 0x0,
+            stacksize: STACK_SIZE,
             status: CpuStatus::STARTED,
             container_id: 0,
             trap: TrapVector::new(),
