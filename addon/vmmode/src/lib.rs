@@ -17,8 +17,7 @@ use regs::vmscratch::Vmscratch;
 use regs::vmisa::Vmisa;
 
 extern crate violet;
-use violet::library::vm::get_mut_virtual_machine;
-use violet::library::vm::VirtualMachine;
+use violet::library::vm::get_virtual_machine;
 use violet::arch::rv64::instruction::csr::Csr;
 use violet::arch::rv64::instruction::csr::csrnumber::CsrNumber;
 use violet::arch::rv64::extension::hypervisor::Hext;
@@ -27,13 +26,14 @@ use violet::arch::rv64::instruction::Instruction;
 use violet::arch::rv64::regs::*;
 use violet::arch::rv64::instruction::ret::Ret;
 use violet::arch::traits::hypervisor::HypervisorT;
+use violet::library::vm::VirtualMachineRef;
 use core::ptr::write_unaligned;
 
-pub fn init(vm: &mut VirtualMachine) {
+pub fn init(vm: &VirtualMachineRef) {
     Hext::set_delegation_exc(TrapVector::ILLEGAL_INSTRUCTION);
 
     // Register virtual machine traps
-    if vm.trap.register_traps(
+    if vm.trap.write().register_traps(
         &[
             (TrapVector::ILLEGAL_INSTRUCTION, do_illegal_instruction),
             (TrapVector::ENVIRONMENT_CALL_FROM_VSMODE, do_ecall_from_vsmode),
@@ -41,8 +41,8 @@ pub fn init(vm: &mut VirtualMachine) {
     ) == Err(()) { panic!("Fail to register trap"); }
 
     // Register virtual machine registers
-    let vcpuid = vm.cpu.get_vcpuid();
-    match vm.cpu.get_mut(vcpuid) {
+    let vcpuid = vm.cpu.read().get_vcpuid();
+    match vm.cpu.write().get_mut(vcpuid) {
         None => {},
         Some(c) => {
             c.register(CsrNumber::Mhartid as usize, Vmhartid::new(c.get_vcpuid() as u64));
@@ -68,8 +68,8 @@ pub fn do_ecall_from_vsmode(sp: *mut usize) {
 
 fn do_illegal_instruction(sp: *mut usize) {
     let regs = Registers::from(sp);
-    let vm = get_mut_virtual_machine();
-    let pepc = vm.mem.get_paddr(regs.epc).unwrap();
+    let vm = get_virtual_machine();
+    let pepc = vm.mem.read().get_paddr(regs.epc).unwrap();
     let inst = Instruction::fetch(pepc);
     
     let csr = Csr::from_val(inst);
@@ -94,8 +94,8 @@ fn do_illegal_instruction(sp: *mut usize) {
         }
         /* Csr access instruction */
         _ => {
-            let vcpuid = vm.cpu.get_vcpuid();
-            match vm.cpu.get_mut(vcpuid).unwrap().vregs.get_mut(csr.csr()) {
+            let vcpuid = vm.cpu.read().get_vcpuid();
+            match vm.cpu.write().get_mut(vcpuid).unwrap().vregs.get_mut(csr.csr()) {
                 None => {
                     // panic!("Csr access instruction: read: None");
                     Hext::redirect_to_guest(regs);
