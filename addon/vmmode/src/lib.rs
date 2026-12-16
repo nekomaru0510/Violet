@@ -6,9 +6,15 @@ pub mod regs;
 use regs::vmhartid::Vmhartid;
 use regs::vmstatus::Vmstatus;
 use regs::vmie::Vmie;
+use regs::vmip::Vmip;
 use regs::vmcause::Vmcause;
 use regs::vmepc::Vmepc;
 use regs::vmtvec::Vmtvec;
+use regs::vmideleg::Vmideleg;
+use regs::vmedeleg::Vmedeleg;
+use regs::vmtval::Vmtval;
+use regs::vmscratch::Vmscratch;
+use regs::vmisa::Vmisa;
 
 extern crate violet;
 use violet::library::vm::get_mut_virtual_machine;
@@ -43,8 +49,14 @@ pub fn init(vm: &mut VirtualMachine) {
             c.register(CsrNumber::Mtvec as usize, Vmtvec::new());
             c.register(CsrNumber::Mstatus as usize, Vmstatus::new());
             c.register(CsrNumber::Mie as usize, Vmie::new());
+            c.register(CsrNumber::Mip as usize, Vmip::new());
             c.register(CsrNumber::Mcause as usize, Vmcause::new());
             c.register(CsrNumber::Mepc as usize, Vmepc::new());
+            c.register(CsrNumber::Mideleg as usize, Vmideleg::new());
+            c.register(CsrNumber::Medeleg as usize, Vmedeleg::new());
+            c.register(CsrNumber::Mtval as usize, Vmtval::new());
+            c.register(CsrNumber::Mscratch as usize, Vmscratch::new());
+            c.register(CsrNumber::Misa as usize, Vmisa::new());
         },
     }
 }
