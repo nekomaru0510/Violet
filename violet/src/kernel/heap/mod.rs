@@ -3,6 +3,7 @@
 
 //! Heap Allocator
 
+pub mod page;
 pub mod slab;
 
 extern crate alloc;

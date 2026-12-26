@@ -4,6 +4,7 @@
 //! Slab allocator
 
 use alloc::alloc::Layout;
+use crate::kernel::heap::page::{PageAllocator, PAGE_SIZE};
 use crate::kernel::heap::TraitHeap;
 
 pub const NUM_OF_SLABS: usize = 8;
@@ -18,6 +19,8 @@ pub enum HeapAllocator {
     Slab1024Bytes,
     Slab2048Bytes,
     Slab4096Bytes,
+    /// Larger than the largest slab block: whole pages from the eighth region
+    Pages,
 }
 
 pub struct SlabAllocator {
@@ -28,6 +31,7 @@ pub struct SlabAllocator {
     slab_1024_bytes: Slab,
     slab_2048_bytes: Slab,
     slab_4096_bytes: Slab,
+    pages: PageAllocator,
 }
 
 impl SlabAllocator {
@@ -40,6 +44,7 @@ impl SlabAllocator {
             slab_1024_bytes: Slab::empty(),
             slab_2048_bytes: Slab::empty(),
             slab_4096_bytes: Slab::empty(),
+            pages: PageAllocator::empty(),
         }
     }
 
@@ -67,6 +72,7 @@ impl SlabAllocator {
             slab_1024_bytes: Slab::new(heap_start_addr + 4 * slab_size, slab_size, 1024),
             slab_2048_bytes: Slab::new(heap_start_addr + 5 * slab_size, slab_size, 2048),
             slab_4096_bytes: Slab::new(heap_start_addr + 6 * slab_size, slab_size, 4096),
+            pages: PageAllocator::new(heap_start_addr + 7 * slab_size, slab_size),
         }
     }
 
@@ -79,12 +85,13 @@ impl SlabAllocator {
             HeapAllocator::Slab1024Bytes => (layout.size(), 1024),
             HeapAllocator::Slab2048Bytes => (layout.size(), 2048),
             HeapAllocator::Slab4096Bytes => (layout.size(), 4096),
+            HeapAllocator::Pages => (layout.size(), PageAllocator::pages_of(layout) * PAGE_SIZE),
         }
     }
 
     pub fn layout_to_allocator(layout: &Layout) -> HeapAllocator {
         if layout.size() > 4096 {
-            panic!("Alloc more 4096Bytes!! ");
+            HeapAllocator::Pages
         } else if layout.size() <= 64 && layout.align() <= 64 {
             HeapAllocator::Slab64Bytes
         } else if layout.size() <= 128 && layout.align() <= 128 {
@@ -113,6 +120,7 @@ impl TraitHeap for SlabAllocator {
             HeapAllocator::Slab1024Bytes => self.slab_1024_bytes.allocate(layout),
             HeapAllocator::Slab2048Bytes => self.slab_2048_bytes.allocate(layout),
             HeapAllocator::Slab4096Bytes => self.slab_4096_bytes.allocate(layout),
+            HeapAllocator::Pages => self.pages.allocate(layout),
         }
     }
 
@@ -125,6 +133,7 @@ impl TraitHeap for SlabAllocator {
             HeapAllocator::Slab1024Bytes => self.slab_1024_bytes.deallocate(ptr),
             HeapAllocator::Slab2048Bytes => self.slab_2048_bytes.deallocate(ptr),
             HeapAllocator::Slab4096Bytes => self.slab_4096_bytes.deallocate(ptr),
+            HeapAllocator::Pages => self.pages.deallocate(ptr, layout),
         }
     }
 }
