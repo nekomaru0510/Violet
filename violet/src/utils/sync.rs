@@ -11,6 +11,7 @@
 //! the interrupted code on the same hart already holds will spin forever.
 
 use core::cell::UnsafeCell;
+use core::fmt;
 use core::hint::spin_loop;
 use core::marker::PhantomData;
 use core::ops::{Deref, DerefMut};
@@ -89,6 +90,16 @@ impl<T: ?Sized> Mutex<T> {
 impl<T: Default> Default for Mutex<T> {
     fn default() -> Self {
         Mutex::new(T::default())
+    }
+}
+
+// Uses try_lock so that printing a held lock does not deadlock
+impl<T: ?Sized + fmt::Debug> fmt::Debug for Mutex<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.try_lock() {
+            Some(guard) => f.debug_struct("Mutex").field("data", &&*guard).finish(),
+            None => f.write_str("Mutex { <locked> }"),
+        }
     }
 }
 
@@ -229,6 +240,16 @@ impl<T: Default> Default for RwLock<T> {
     }
 }
 
+// Uses try_read so that printing a write-locked lock does not deadlock
+impl<T: ?Sized + fmt::Debug> fmt::Debug for RwLock<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.try_read() {
+            Some(guard) => f.debug_struct("RwLock").field("data", &&*guard).finish(),
+            None => f.write_str("RwLock { <locked> }"),
+        }
+    }
+}
+
 impl<'a, T: ?Sized> Deref for RwLockReadGuard<'a, T> {
     type Target = T;
     fn deref(&self) -> &T {
@@ -341,5 +362,31 @@ pub fn test_rwlock_writer_excludes() -> Result<(), &'static str> {
     if l.try_write().is_none() {
         return Err("try_write failed after the reader left");
     }
+    Ok(())
+}
+
+#[test_case]
+pub fn test_debug_format() -> Result<(), &'static str> {
+    use alloc::format;
+    let m = Mutex::new(1usize);
+    if format!("{:?}", m) != "Mutex { data: 1 }" {
+        return Err("Mutex debug output wrong while unlocked");
+    }
+    let g = m.lock();
+    if format!("{:?}", m) != "Mutex { <locked> }" {
+        return Err("Mutex debug output wrong while locked");
+    }
+    drop(g);
+    let l = RwLock::new(2usize);
+    let r = l.read();
+    if format!("{:?}", l) != "RwLock { data: 2 }" {
+        return Err("RwLock debug output wrong while read-locked");
+    }
+    drop(r);
+    let w = l.write();
+    if format!("{:?}", l) != "RwLock { <locked> }" {
+        return Err("RwLock debug output wrong while write-locked");
+    }
+    drop(w);
     Ok(())
 }
