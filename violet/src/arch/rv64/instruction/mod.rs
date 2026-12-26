@@ -4,7 +4,7 @@
 //! RISC-V instructions
 
 use core::arch::asm;
-use core::arch::riscv64::hlvx_wu;
+use core::arch::riscv64::{hlvx_hu, hlvx_wu};
 use core::ptr::read_unaligned;
 
 pub mod csr;
@@ -22,28 +22,21 @@ impl Instruction {
         Self::mask(unsafe { read_unaligned(addr as *const usize) })
     }
 
+    /// Fetch a guest instruction at addr (a guest virtual address, 2-byte aligned)
+    /// through the guest's address translation
     pub fn fetch_in_vm(addr: usize) -> usize {
-        // Check alignment
+        // A 4-byte aligned word never crosses a page
         if addr & 0x3 == 0 {
-            Self::mask(unsafe { hlvx_wu(addr as *const u32) as usize})
-        } else {
-            // Emulate unaligned access
-            let diff = addr & 0x3;
-            let low_addr = addr & 0xffff_ffff_ffff_fffc;
-            let high_addr = low_addr + 4;
-            let low = unsafe { hlvx_wu(low_addr as *const u32) };
-            let high = unsafe { hlvx_wu(high_addr as *const u32) };
-            let low = low >> (diff * 8);
-            let high_mask: u32 = match diff {
-                0 => 0x0000_0000,
-                1 => 0x0000_00ff,
-                2 => 0x0000_ffff,
-                3 => 0x00ff_ffff,
-                _ => panic!("Unreachable"),
-            };
-            let high = ((high & high_mask)) << ((4 - diff) * 8);
-            Self::mask((low | high) as usize)
+            return Self::mask(unsafe { hlvx_wu(addr as *const u32) } as usize);
         }
+        // Read the upper half only for a 32-bit instruction: a compressed one can be
+        // the last 2 bytes of a page, and the next page may not be executable
+        let low = unsafe { hlvx_hu(addr as *const u16) } as usize;
+        if Self::is_compressed(low) {
+            return low;
+        }
+        let high = unsafe { hlvx_hu((addr + 2) as *const u16) } as usize;
+        low | (high << 16)
     }
 
     pub fn len(inst: usize) -> usize {
@@ -149,4 +142,25 @@ fn test_inst() -> Result<(), &'static str> {
     } else {
         Err("Failed to calc instruction length")
     }
+}
+
+#[test_case]
+fn test_fetch_in_vm() -> Result<(), &'static str> {
+    // The unit tests run with bare guest translation, so guest addresses are host addresses
+    #[repr(C, align(4))]
+    struct Code([u16; 8]);
+    // c.li a0, 0 at offset 2; sd at offset 4 (4-byte aligned) and at offset 10 (not)
+    let code = Code([0x0000, 0x4501, 0x3423, 0xfcf4, 0x0000, 0x3423, 0xfcf4, 0x0000]);
+    let base = code.0.as_ptr() as usize;
+
+    if Instruction::fetch_in_vm(base + 2) != 0x4501 {
+        return Err("Failed to fetch a compressed instruction at a 2-byte aligned address");
+    }
+    if Instruction::fetch_in_vm(base + 4) != 0xfcf4_3423 {
+        return Err("Failed to fetch a 32-bit instruction at a 4-byte aligned address");
+    }
+    if Instruction::fetch_in_vm(base + 10) != 0xfcf4_3423 {
+        return Err("Failed to fetch a 32-bit instruction at a 2-byte aligned address");
+    }
+    Ok(())
 }
