@@ -93,7 +93,7 @@ mod tests {
     static mut REGION: Region = Region([0; 4 * PAGE_SIZE]);
 
     fn region_addr() -> usize {
-        unsafe { core::ptr::addr_of!(REGION) as usize }
+        core::ptr::addr_of!(REGION) as usize
     }
 
     #[test_case]
