@@ -187,6 +187,14 @@ impl TraitArch for Rv64 {
         Interrupt::disable_s();
     }
 
+    fn save_and_disable_interrupt() -> bool {
+        Interrupt::save_and_disable_s()
+    }
+
+    fn restore_interrupt(was_enabled: bool) {
+        Interrupt::restore_s(was_enabled);
+    }
+
     fn ipi(core_id: usize) {
         let hart_mask: u64 = 0x01 << core_id;
         sbi::sbi_send_ipi(&hart_mask);

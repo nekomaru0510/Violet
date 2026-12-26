@@ -29,5 +29,9 @@ pub trait TraitArch {
     fn call_vector(vecid: usize, regs: *mut usize) -> Result<(), ()>;
     fn enable_interrupt();
     fn disable_interrupt();
+    /// Disable interrupts on this hart and return whether they were enabled
+    fn save_and_disable_interrupt() -> bool;
+    /// Re-enable interrupts if `was_enabled`, the value save_and_disable_interrupt returned
+    fn restore_interrupt(was_enabled: bool);
     fn ipi(core_id: usize);
 }

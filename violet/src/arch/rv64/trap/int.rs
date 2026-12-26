@@ -3,6 +3,8 @@
 
 //! Risc-V Interrupt
 
+use core::arch::asm;
+
 use crate::arch::rv64;
 use rv64::csr::sie::*;
 use rv64::csr::sstatus::*;
@@ -34,6 +36,23 @@ impl Interrupt {
     // Disable S-mode interrupt
     pub fn disable_s() {
         Sstatus::write(SIE, SIE::CLEAR);
+    }
+
+    /// Disable S-mode interrupts and return whether they were enabled.
+    /// One csrrci, so no interrupt can arrive between the read and the clear.
+    pub fn save_and_disable_s() -> bool {
+        const SSTATUS_SIE: usize = 1 << 1;
+        let old: usize;
+        // The immediate 2 is SSTATUS_SIE (const asm operands are unstable on this toolchain)
+        unsafe { asm!("csrrci {0}, sstatus, 2", out(reg) old, options(nostack)) };
+        old & SSTATUS_SIE != 0
+    }
+
+    /// Undo save_and_disable_s: re-enable S-mode interrupts if they were enabled
+    pub fn restore_s(was_enabled: bool) {
+        if was_enabled {
+            Self::enable_s();
+        }
     }
 
     // Enable specified interrupt in S-mode

@@ -9,13 +9,18 @@
 //!
 //! Neither lock disables interrupts. A trap handler that takes a lock which
 //! the interrupted code on the same hart already holds will spin forever.
+//! Use [`IrqMutex`] for data that trap handlers also lock.
 
 use core::cell::UnsafeCell;
 use core::fmt;
 use core::hint::spin_loop;
 use core::marker::PhantomData;
+use core::mem::ManuallyDrop;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use crate::arch::traits::TraitArch;
+use crate::environment::Arch;
 
 /// Mutual exclusion lock that spins while another holder has it
 pub struct Mutex<T: ?Sized> {
@@ -119,6 +124,99 @@ impl<'a, T: ?Sized> DerefMut for MutexGuard<'a, T> {
 impl<'a, T: ?Sized> Drop for MutexGuard<'a, T> {
     fn drop(&mut self) {
         self.lock.locked.store(false, Ordering::Release);
+    }
+}
+
+/// [`Mutex`] that also disables interrupts on this hart while it is held
+///
+/// A trap handler on the same hart cannot run while the lock is held, so it
+/// cannot spin on a lock that the code it interrupted holds. Locking saves
+/// whether interrupts were enabled, and unlocking restores that state, so
+/// guards can nest.
+pub struct IrqMutex<T: ?Sized> {
+    inner: Mutex<T>,
+}
+
+/// Holds an [`IrqMutex`]: unlocks it, then restores interrupts, when dropped
+pub struct IrqMutexGuard<'a, T: ?Sized + 'a> {
+    // ManuallyDrop so Drop can unlock before restoring interrupts; fields
+    // are otherwise dropped after Drop::drop returns
+    guard: ManuallyDrop<MutexGuard<'a, T>>,
+    irq_was_enabled: bool,
+}
+
+impl<T> IrqMutex<T> {
+    pub const fn new(data: T) -> Self {
+        IrqMutex { inner: Mutex::new(data) }
+    }
+
+    pub fn into_inner(self) -> T {
+        self.inner.into_inner()
+    }
+}
+
+impl<T: ?Sized> IrqMutex<T> {
+    pub fn lock(&self) -> IrqMutexGuard<'_, T> {
+        // Disable first: an interrupt after taking the lock could deadlock
+        let irq_was_enabled = Arch::save_and_disable_interrupt();
+        IrqMutexGuard {
+            guard: ManuallyDrop::new(self.inner.lock()),
+            irq_was_enabled,
+        }
+    }
+
+    pub fn try_lock(&self) -> Option<IrqMutexGuard<'_, T>> {
+        let irq_was_enabled = Arch::save_and_disable_interrupt();
+        match self.inner.try_lock() {
+            Some(guard) => Some(IrqMutexGuard {
+                guard: ManuallyDrop::new(guard),
+                irq_was_enabled,
+            }),
+            None => {
+                Arch::restore_interrupt(irq_was_enabled);
+                None
+            }
+        }
+    }
+
+    pub fn get_mut(&mut self) -> &mut T {
+        self.inner.get_mut()
+    }
+}
+
+impl<T: Default> Default for IrqMutex<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
+impl<T: ?Sized + fmt::Debug> fmt::Debug for IrqMutex<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.try_lock() {
+            Some(guard) => f.debug_struct("IrqMutex").field("data", &&*guard).finish(),
+            None => f.write_str("IrqMutex { <locked> }"),
+        }
+    }
+}
+
+impl<'a, T: ?Sized> Deref for IrqMutexGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T: ?Sized> DerefMut for IrqMutexGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T: ?Sized> Drop for IrqMutexGuard<'a, T> {
+    fn drop(&mut self) {
+        // Unlock before interrupts can arrive again
+        unsafe { ManuallyDrop::drop(&mut self.guard) };
+        Arch::restore_interrupt(self.irq_was_enabled);
     }
 }
 
@@ -388,5 +486,44 @@ pub fn test_debug_format() -> Result<(), &'static str> {
         return Err("RwLock debug output wrong while write-locked");
     }
     drop(w);
+    Ok(())
+}
+
+#[cfg(test)]
+fn s_interrupt_enabled() -> bool {
+    let sstatus: usize;
+    unsafe { core::arch::asm!("csrr {0}, sstatus", out(reg) sstatus) };
+    sstatus & (1 << 1) != 0
+}
+
+#[test_case]
+pub fn test_irq_mutex_disables_and_restores_interrupts() -> Result<(), &'static str> {
+    let before = s_interrupt_enabled();
+    let m = IrqMutex::new(0usize);
+    {
+        let mut g = m.lock();
+        *g += 1;
+        if s_interrupt_enabled() {
+            return Err("Interrupts should be disabled while an IrqMutex is held");
+        }
+        // Nested guard: its drop must not re-enable interrupts while the outer is held
+        let other = IrqMutex::new(0usize);
+        drop(other.lock());
+        if s_interrupt_enabled() {
+            return Err("Dropping a nested guard should keep interrupts disabled");
+        }
+        if m.try_lock().is_some() {
+            return Err("try_lock should fail while the lock is held");
+        }
+        if s_interrupt_enabled() {
+            return Err("A failed try_lock should keep interrupts disabled");
+        }
+    }
+    if s_interrupt_enabled() != before {
+        return Err("Unlocking should restore the interrupt state");
+    }
+    if *m.lock() != 1 {
+        return Err("IrqMutex should keep the written value");
+    }
     Ok(())
 }
