@@ -129,10 +129,8 @@ pub fn do_supervisor_external_interrupt(_sp: *mut usize) {
         Interrupt::VIRTUAL_SUPERVISOR_EXTERNAL_INTERRUPT,
     ));
 
-    // Clear the pending bit in the PLIC 
-    if let BorrowResource::Intc(i) = get_resources().get(ResourceType::Intc, 0) {
-        i.set_comp_int(int_id);
-    }
+    // Completion is left to the guest: the vPLIC forwards it to the physical
+    // PLIC when the guest writes the claim/complete register
 }
 
 pub fn do_supervisor_timer_interrupt(_sp: *mut usize) {
