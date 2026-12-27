@@ -50,6 +50,8 @@ impl VClint {
         ));
 
         sbi::sbi_set_timer(val);
+        // Keep it so the guest reads back what it wrote
+        self.mtimecmp = val;
     }
 
     fn mtimecmp_read(&mut self, addr: usize) -> u64 {
