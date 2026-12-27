@@ -31,20 +31,20 @@ fn idle_core() {
 }
 
 extern crate alloc;
-use alloc::boxed::Box;
 use heap::{TraitHeap, HEAP};
+use crate::utils::sync::IrqMutex;
 
 pub struct Kernel {
-    heap: Box<&'static mut (dyn TraitHeap + 'static)>,
+    heap: &'static IrqMutex<dyn TraitHeap + Send>,
 }
 
 impl Kernel {
-    pub fn new(heap: Box<&'static mut (dyn TraitHeap + 'static)>) -> Self {
+    pub fn new(heap: &'static IrqMutex<dyn TraitHeap + Send>) -> Self {
         Kernel { heap }
     }
 
     pub fn create_custom_kernel(container_id: usize) -> Self {
-        Kernel::new(Box::new(unsafe { &mut HEAP }))
+        Kernel::new(&HEAP)
     }
 
     pub fn run(&self) {
