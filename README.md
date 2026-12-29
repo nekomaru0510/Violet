@@ -52,7 +52,10 @@ To generate the documentation for the [`violet`]("/workspaces/Violet/violet") cr
 ```
 
 ## Contribution Guide
-There are no specific guidelines yet.
+Before changing Violet itself (`violet/`), read the following documents, whether you are a person or an AI tool:
+* [`doc/jp/dev/design.md`](doc/jp/dev/design.md): the design principles that every change must follow
+* [`doc/jp/dev/development.md`](doc/jp/dev/development.md): the rules for coding, documentation, testing and commits
+
 For small changes, feel free to submit a pull request.
 For proposals of significant changes, please create an issue or contact us.
 
