@@ -18,7 +18,7 @@ use dispatcher::minimal_dispatcher::MinimalDispatcher;
 use sched::fifo::FifoScheduler;
 use task::Task;
 use crate::environment::Arch;
-use crate::environment::NUM_OF_CPUS;
+use crate::system::config::get_num_of_cpus;
 use crate::arch::traits::TraitArch;
 
 use traits::dispatcher::TraitDispatcher;
@@ -35,13 +35,31 @@ extern crate alloc;
 use heap::{TraitHeap, HEAP};
 use crate::utils::sync::IrqMutex;
 
+use alloc::vec::Vec;
+
 pub struct Kernel {
     heap: &'static IrqMutex<dyn TraitHeap + Send>,
+    /// Scheduler of each pCPU, indexed by the physical CPU ID
+    schedulers: Vec<FifoScheduler<Task>>,
+    /// Dispatcher of each pCPU, indexed by the physical CPU ID
+    dispatchers: Vec<MinimalDispatcher>,
 }
 
 impl Kernel {
     pub fn new(heap: &'static IrqMutex<dyn TraitHeap + Send>) -> Self {
-        Kernel { heap }
+        let num_of_cpus = get_num_of_cpus();
+        Kernel {
+            heap,
+            schedulers: (0..num_of_cpus).map(|_| FifoScheduler::new()).collect(),
+            dispatchers: (0..num_of_cpus).map(|_| MinimalDispatcher::new()).collect(),
+        }
+    }
+
+    /// Register a task to the scheduler of a pCPU
+    /// * `cpu_id` - Physical CPU ID that runs the task
+    /// * `task` - Task to register
+    pub fn register_task(&mut self, cpu_id: usize, task: Task) {
+        self.schedulers[cpu_id].register(task);
     }
 
     pub fn create_custom_kernel(container_id: usize) -> Self {
@@ -65,20 +83,13 @@ pub fn get_mut_kernel() -> &'static mut Kernel {
     &mut get_mut_container().kernel
 }
 
-// [todo fix] Select scheduler and dispatcher for each core
-pub static mut SCHEDULER: [FifoScheduler<Task>; NUM_OF_CPUS] = [const { FifoScheduler::new() }; NUM_OF_CPUS];
-
-pub static mut DISPATCHER: [MinimalDispatcher; NUM_OF_CPUS] = [const { MinimalDispatcher::new() }; NUM_OF_CPUS];
-
 pub fn main_loop(cpu_id: usize) {
     loop {
-        unsafe {
-            let task = SCHEDULER[cpu_id].next();
-            match task {
-                None => (), //idle_core(),
-                Some(t) => {
-                    DISPATCHER[cpu_id].dispatch(&t);
-                }
+        let task = get_mut_kernel().schedulers[cpu_id].next();
+        match task {
+            None => (), //idle_core(),
+            Some(t) => {
+                get_kernel().dispatchers[cpu_id].dispatch(&t);
             }
         }
     }
