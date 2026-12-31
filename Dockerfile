@@ -93,9 +93,9 @@ mkdir -p /dev \n\
 
 # Build FreeRTOS
 RUN cd ${RISCV} && \
-	git clone https://github.com/FreeRTOS/FreeRTOS.git && \
+	git clone https://github.com/petitstrawberry/FreeRTOS.git && \
 	cd ${RISCV}/FreeRTOS && \
-	git checkout 82099c32a0d5960685c79033edde8f381c2f73ea && \
+	git checkout 5903bc9e1b42d0d8cc9a56dae03128f2b86208e1 && \
 	git submodule update --init --recursive FreeRTOS/Source && \
 	cp -r ${RISCV}/FreeRTOS/FreeRTOS/Demo/RISC-V-Qemu-virt_GCC ${RISCV}/FreeRTOS/FreeRTOS/Demo/RISC-V-Qemu-virt64_GCC  && \
 	cd ${RISCV}/FreeRTOS/FreeRTOS/Demo/RISC-V-Qemu-virt64_GCC && \
@@ -107,5 +107,10 @@ RUN cd ${RISCV}/FreeRTOS/FreeRTOS/Demo/RISC-V-Qemu-virt64_GCC  && \
 	make clean && \
 	make PICOLIBC=1 DEBUG=1 && \
 	riscv64-unknown-elf-objcopy -O binary build/RTOSDemo.axf build/RTOSDemo.bin
+
+RUN cd ${RISCV}/FreeRTOS/FreeRTOS/Demo/RISC-V_RV64_SiFive_HiFive-Premier-P550_GCC && \
+	make clean && \
+	make PICOLIBC=1 DEBUG=1 && \
+	riscv64-unknown-elf-objcopy -O binary build/RTOSDemo.axf build/RTOSDemo.bin 
 
 WORKDIR /workspaces/Violet
