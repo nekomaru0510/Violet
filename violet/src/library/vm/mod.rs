@@ -62,6 +62,7 @@ impl VirtualMachine {
     pub fn reset(&self) {
         // Default setup before guest boot
         Hyp::init();
+        Hyp::reset();
     }
 
     /// Run the virtual machine (jump to the current vCPU context).

@@ -3,6 +3,7 @@
 
 //! Hypervisor Extension
 
+use core::arch::riscv64::{hfence_gvma_all, hfence_gvma_gaddr, hfence_vvma_all};
 use core::intrinsics::transmute;
 
 use crate::arch;
@@ -30,6 +31,8 @@ use csr::hie::*;
 use csr::htval::*;
 use csr::hvip::*;
 use csr::vsatp::*;
+use csr::vsip::*;
+use csr::vsscratch::*;
 use csr::vstval::*;
 use csr::vstvec::*;
 use csr::vsie::*;
@@ -51,9 +54,19 @@ impl HypervisorT for Hext {
         Hext::init();
     }
     
-    // Reset virtual machine registers
+    // Reset virtual machine registers (TODO: fix this)
     fn reset() {
-        Hext::set_vs_pagetable(0);
+        // Reset vs-mode registers
+        Vsatp::set(0);
+        Vsstatus::set(0);
+        Vsie::set(0);
+        Vsip::set(0);
+        Vstvec::set(0);
+        Vsscratch::set(0);
+        Vsepc::set(0);
+        Vscause::set(0);
+        Vstval::set(0);
+        unsafe { hfence_vvma_all() };
     }
 
     fn hook(vecid: usize, func: fn(regs: *mut usize)) {
@@ -88,6 +101,8 @@ impl HypervisorT for Hext {
             }
             _ => {}
         }
+        // Flush TLB
+        unsafe { hfence_gvma_gaddr(vaddr >> 2); }
     }
 
     // Translate virtual address to physical address
@@ -151,6 +166,8 @@ impl HypervisorT for Hext {
 
 impl Hext {
     pub fn init() {
+        Self::clear_delegation_exc_all();
+        Self::clear_delegation_int_all();
         Self::set_delegation_exc(
             Exception::bit(Exception::INSTRUCTION_ADDRESS_MISALIGNED)
                 | Exception::bit(Exception::BREAKPOINT)
@@ -192,6 +209,11 @@ impl Hext {
         Hideleg::set(Hideleg::get() & !(int_mask as u64));
     }
 
+    // Clear all interrupt delegation to VS-mode
+    pub fn clear_delegation_int_all() {
+        Hideleg::set(0);
+    }
+
     // Set exception delegation to VS-mode
     pub fn set_delegation_exc(exc_mask: usize) {
         Hedeleg::set(Hedeleg::get() | exc_mask as u64);
@@ -200,6 +222,11 @@ impl Hext {
     // Clear exception delegation to VS-mode
     pub fn clear_delegation_exc(exc_mask: usize) {
         Hedeleg::set(Hedeleg::get() & !(exc_mask as u64));
+    }
+
+    // Clear all exception delegation to VS-mode
+    pub fn clear_delegation_exc_all() {
+        Hedeleg::set(0);
     }
 
     // Raise a virtual interrupt to VS-mode
@@ -249,6 +276,8 @@ impl Hext {
                 Hgatp::write(hgatp::MODE, hgatp::MODE::SV57X4);
             }
         };
+        // Flush TLB
+        unsafe { hfence_gvma_all() };
     }
 
     // Get the mode of the page table provided by HS-mode
@@ -264,9 +293,11 @@ impl Hext {
 
     // Set the address of the page table provided by HS-mode
     pub fn set_table_addr(table_addr: usize) {
+        unsafe { hfence_gvma_all(); };
         Hgatp::write(hgatp::PPN, hgatp::PPN::CLEAR);
         let current = Hgatp::get();
         Hgatp::set(current | ((table_addr as u64 >> 12) & 0x3f_ffff));
+        unsafe { hfence_gvma_all(); }; // Flush TLB
     }
 
     // Get the address of the page table provided by HS-mode
