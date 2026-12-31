@@ -25,7 +25,7 @@ pub extern "C" fn _start() {
                 // sp will be broken by optimization
                 mul     t0, t0, a0          
                 la      sp, __KERNEL_SP_BOTTOM
-                add     sp, sp, t0
+                sub     sp, sp, t0
 
                 j       setup_boot
         ",
@@ -52,7 +52,7 @@ pub extern "C" fn _start_ap() {
                 // sp will be broken by optimization
                 mul     t0, t0, a0
                 la      sp, __KERNEL_SP_BOTTOM
-                add     sp, sp, t0
+                sub     sp, sp, t0
 
                 j setup_ap
         ",
