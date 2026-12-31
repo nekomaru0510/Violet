@@ -19,13 +19,14 @@
 2. 資源（UART・PLIC・CLINT タイマ）を登録する。
 3. `create_task(2, boot_linux, 1)` で VM 起動タスクを pCPU1 に割り当てる。
 
-コンテナの構成は `SystemConfig` に記述し、`system_config!` マクロで定義する。マクロは、`num_of_cpus` と `stack_size` から pCPU ごとのスタックも確保する。
+コンテナの構成は `SystemConfig` に記述し、`system_config!` マクロで定義する。マクロは、`num_of_cpus` と `stack_size` から pCPU ごとのスタックを、`max_vms` から VM ごとのページテーブルの領域を確保する。
 
 ```rust
 violet::system_config! {
     SYSTEM_CONFIG: SystemConfig<NUM_OF_CONTAINERS> = SystemConfig {
         num_of_cpus: 2,
         stack_size: 0x10000,   // pCPU ごとのスタックの大きさ
+        max_vms: 1,            // 作成できる VM の最大数
         num_of_containers: 1,
         container: [
             ContainerConfig { id: 1, num_of_cpus: 2, cores: 0b11, bsp: 0 },

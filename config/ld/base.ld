@@ -64,6 +64,14 @@ SECTIONS
         __HEAP_END = .;
     } > RAM
 
+    /* root_page_table: root page tables of VMs, defined by system_config! */
+    .root_page_table (NOLOAD) :
+    {
+        . = ALIGN(0x4000);
+        __ROOT_PAGE_TABLE_START = .;
+        *(.root_page_table .root_page_table.*)
+    } > RAM
+
     /* stack: per-CPU stacks, defined by system_config! in the project */
     .stack (NOLOAD) :
     {

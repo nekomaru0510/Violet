@@ -26,7 +26,7 @@ use violet::arch::rv64::csr::sip::Sip;
 use violet::arch::rv64::csr::sie;
 use violet::arch::rv64::csr::sie::Sie;
 
-use violet::environment::NUM_OF_CPUS;
+use crate::setup::NUM_OF_CPUS;
 use violet::environment::Arch;
 
 use crate::violet::arch::traits::TraitArch;

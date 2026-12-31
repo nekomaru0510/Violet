@@ -40,6 +40,7 @@ violet::system_config! {
     SYSTEM_CONFIG: SystemConfig<NUM_OF_CONTAINERS> = SystemConfig {
         num_of_cpus: NUM_OF_CPUS,
         stack_size: STACK_SIZE,
+        max_vms: 1,
         num_of_containers: 1,
         container: [
             ContainerConfig {

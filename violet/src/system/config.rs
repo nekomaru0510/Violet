@@ -18,6 +18,8 @@ pub struct SystemConfig<const NUM_OF_CONTAINERS: usize> {
     pub num_of_cpus: usize,
     /// Size of each of the kernel stack and the trap stack of a CPU
     pub stack_size: usize,
+    /// Maximum number of virtual machines (sizes the root page table pool)
+    pub max_vms: usize,
     pub num_of_containers: usize,
     pub container: [ContainerConfig; NUM_OF_CONTAINERS],
 }
@@ -69,11 +71,19 @@ pub fn get_stack_size() -> usize {
     }
 }
 
+pub fn get_max_vms() -> usize {
+    unsafe {
+        let config = &__SYSTEM_CONFIG_START;
+        config.max_vms
+    }
+}
+
 /// Offsets that the boot code (arch/rv64/boot.rs) reads
 const _: () = assert!(core::mem::offset_of!(SystemConfig<1>, num_of_cpus) == 0);
 const _: () = assert!(core::mem::offset_of!(SystemConfig<1>, stack_size) == 8);
 
-/// Define the system configuration and the per-CPU stacks sized from it
+/// Define the system configuration, and the per-CPU stacks and the root page
+/// table pool sized from it
 ///
 /// ```ignore
 /// violet::system_config! {
@@ -97,5 +107,10 @@ macro_rules! system_config {
             { $name.num_of_cpus },
             { $name.stack_size },
         > = $crate::system::stack::CpuStacks::new();
+
+        #[used(linker)]
+        #[link_section = ".root_page_table"]
+        static mut __VIOLET_ROOT_PAGE_TABLES: [$crate::environment::RootPageTable; $name.max_vms] =
+            [$crate::environment::RootPageTable::empty(); $name.max_vms];
     };
 }

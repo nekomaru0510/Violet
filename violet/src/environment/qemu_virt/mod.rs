@@ -3,15 +3,14 @@
 
 //! QEMU virt board/environment specific constants
 
-/// Number of harts; sizes the per-hart pools (e.g. the Sv48x4 root page tables)
-pub const NUM_OF_CPUS: usize = 2;
-
 #[cfg(target_arch = "riscv64")]
 mod riscv64 {
     use crate::arch::rv64::Rv64;
     use crate::arch::rv64::extension::hypervisor::Hext;
     pub type Arch = Rv64;
     pub type Hyp = Hext; // [todo fix] hypervisor extension is specified in Cargo.toml
+    /// Root page table of a VM, allocated by system_config! in the project
+    pub use crate::arch::rv64::mmu::RootPageTable;
 }
 
 #[cfg(target_arch = "riscv64")]

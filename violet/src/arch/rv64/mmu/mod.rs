@@ -15,19 +15,30 @@ use crate::arch::traits::mmu::TraitMmu;
 
 type PageTable = PageTableSv48;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use crate::system::config::get_max_vms;
 
 pub const MAX_PAGE_TABLE: usize = 32;
 static mut PAGE_TABLE_ARRAY: [PageTable; MAX_PAGE_TABLE] =
     [PageTable::empty(); MAX_PAGE_TABLE];
 static PAGE_TABLE_IDX: AtomicUsize = AtomicUsize::new(0);
 
+/// Root page table for G-stage translation (Sv48x4: 16KiB, 16KiB aligned).
+/// The pool of them is allocated by system_config! in the project, one for
+/// each virtual machine.
 #[repr(C, align(16384))]
 #[derive(Clone, Copy)]
-struct RootPageTable {
+pub struct RootPageTable {
     tables: [PageTable; 4],
 }
-static mut ROOT_PAGE_TABLES: [RootPageTable; crate::environment::NUM_OF_CPUS] =
-    [RootPageTable { tables: [PageTable::empty(); 4] }; crate::environment::NUM_OF_CPUS];
+impl RootPageTable {
+    pub const fn empty() -> Self {
+        RootPageTable { tables: [PageTable::empty(); 4] }
+    }
+}
+extern "C" {
+    /// Start address of the root page table pool (provided by linker script)
+    static __ROOT_PAGE_TABLE_START: RootPageTable;
+}
 static ROOT_PAGE_TABLE_IDX: AtomicUsize = AtomicUsize::new(0);
 
 fn reserve(next: &AtomicUsize, limit: usize) -> usize {
@@ -46,8 +57,9 @@ pub fn get_new_page_table_addr() -> usize {
     get_page_table_addr(get_new_page_table_idx())
 }
 pub fn get_new_root_page_table_addr_x4() -> usize {
-    let index = reserve(&ROOT_PAGE_TABLE_IDX, crate::environment::NUM_OF_CPUS);
-    unsafe { core::ptr::addr_of!(ROOT_PAGE_TABLES[index]) as usize }
+    let index = reserve(&ROOT_PAGE_TABLE_IDX, get_max_vms());
+    let start = unsafe { core::ptr::addr_of!(__ROOT_PAGE_TABLE_START) as usize };
+    start + index * core::mem::size_of::<RootPageTable>()
 }
 pub fn get_page_table(idx: usize) -> &'static PageTable {
     unsafe { &*(get_page_table_addr(idx) as *const PageTable) }
