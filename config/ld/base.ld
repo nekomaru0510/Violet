@@ -47,7 +47,16 @@ SECTIONS
 
     .bss (NOLOAD) :
     {
+        __BSS_START = .;
         *(.bss .bss.*);
+        __BSS_END = .;
+    } > RAM
+
+    .sbss (NOLOAD) :
+    {
+        __SBSS_START = .;
+        *(.sbss .sbss.*);
+        __SBSS_END = .;
     } > RAM
 
     .heap (NOLOAD) :
