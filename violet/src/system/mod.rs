@@ -15,6 +15,7 @@ use crate::system::container::{get_container, get_mut_container, is_ready_contai
 
 pub mod config;
 pub mod container;
+pub mod stack;
 
 extern "C" {
     /// Start address of the heap (provided by linker script)

@@ -16,7 +16,7 @@ pub mod vscontext;
 use crate::system::init_system;
 use crate::system::enter_container;
 use crate::system::config;
-use crate::environment::STACK_SIZE;
+use crate::system::stack::trap_stack_top;
 
 use super::traits::TraitCpu;
 use super::traits::TraitArch;
@@ -60,7 +60,8 @@ pub struct Rv64 {
     cpu_id: u64,
     sp: usize,
     tmp0: usize,
-    stacksize: usize,
+    /// Top of the trap stack of this CPU (read by _start_trap)
+    trap_sp: usize,
     status: CpuStatus,
     container_id: usize,
     trap: TrapVector,
@@ -202,12 +203,12 @@ impl TraitArch for Rv64 {
 }
 
 impl Rv64 {
-    pub const fn new(id: u64) -> Self {
+    pub fn new(id: u64) -> Self {
         Rv64 {
             cpu_id: id,
             sp: 0x0,
             tmp0: 0x0,
-            stacksize: STACK_SIZE,
+            trap_sp: trap_stack_top(id as usize),
             status: CpuStatus::STARTED,
             container_id: 0,
             trap: TrapVector::new(),

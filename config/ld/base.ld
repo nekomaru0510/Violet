@@ -6,8 +6,6 @@ EXTERN(abort);
 SECTIONS
 {
     __HEAP_SIZE = 0x20000;
-    __STACK_SHIFT = 15; /* 0x8000 per core */
-    __STACK_SIZE = (1 << __STACK_SHIFT);
 
     .reset : 
     {
@@ -66,17 +64,12 @@ SECTIONS
         __HEAP_END = .;
     } > RAM
 
+    /* stack: per-CPU stacks, defined by system_config! in the project */
     .stack (NOLOAD) :
     {
+        . = ALIGN(0x1000);
+        __STACK_START = .;
         *(.stack .stack.*)
-        . = ALIGN(0x1000);
-        __KERNEL_SP_TOP = .;
-        . += __STACK_SIZE*4;
-        __KERNEL_TRAP_SP_BOTTOM = .;
-
-        . = ALIGN(0x1000);
-        . += __STACK_SIZE*4;
-        __KERNEL_SP_BOTTOM = .;
     } > RAM
 
     /DISCARD/ :

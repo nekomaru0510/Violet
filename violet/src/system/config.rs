@@ -10,9 +10,14 @@ extern "C" {
 
 /* 
  * Configuration about the entire system
+ * The boot code reads num_of_cpus and stack_size before Rust runs,
+ * so keep them first (see the offset checks below).
  */
+#[repr(C)]
 pub struct SystemConfig<const NUM_OF_CONTAINERS: usize> {
     pub num_of_cpus: usize,
+    /// Size of each of the kernel stack and the trap stack of a CPU
+    pub stack_size: usize,
     pub num_of_containers: usize,
     pub container: [ContainerConfig; NUM_OF_CONTAINERS],
 }
@@ -55,4 +60,42 @@ pub fn get_num_of_cpus() -> usize {
         let config = &__SYSTEM_CONFIG_START;
         config.num_of_cpus
     }
+}
+
+pub fn get_stack_size() -> usize {
+    unsafe {
+        let config = &__SYSTEM_CONFIG_START;
+        config.stack_size
+    }
+}
+
+/// Offsets that the boot code (arch/rv64/boot.rs) reads
+const _: () = assert!(core::mem::offset_of!(SystemConfig<1>, num_of_cpus) == 0);
+const _: () = assert!(core::mem::offset_of!(SystemConfig<1>, stack_size) == 8);
+
+/// Define the system configuration and the per-CPU stacks sized from it
+///
+/// ```ignore
+/// violet::system_config! {
+///     SYSTEM_CONFIG: SystemConfig<NUM_OF_CONTAINERS> = SystemConfig { ... }
+/// }
+/// ```
+#[macro_export]
+macro_rules! system_config {
+    ($name:ident : $ty:ty = $config:expr) => {
+        pub const $name: $ty = $config;
+
+        const _: () = assert!($name.stack_size % 16 == 0);
+
+        #[used(linker)]
+        #[link_section = ".system_config.start"]
+        static __VIOLET_SYSTEM_CONFIG: $ty = $name;
+
+        #[used(linker)]
+        #[link_section = ".stack"]
+        static mut __VIOLET_CPU_STACKS: $crate::system::stack::CpuStacks<
+            { $name.num_of_cpus },
+            { $name.stack_size },
+        > = $crate::system::stack::CpuStacks::new();
+    };
 }

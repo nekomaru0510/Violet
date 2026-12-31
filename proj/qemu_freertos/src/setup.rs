@@ -36,22 +36,23 @@ pub const STACK_SIZE: usize = 0x8000;
 pub const CORE0_SHIFT: usize = 0;
 pub const CORE1_SHIFT: usize = 1;
 
-#[used(linker)]
-#[link_section = ".system_config.start"]
-pub static SYSTEM_CONFIG: SystemConfig<NUM_OF_CONTAINERS> = SystemConfig {
-    num_of_cpus: NUM_OF_CPUS,
-    num_of_containers: 1,
-    container: [
-        ContainerConfig {
-            id: 1,
-            num_of_cpus: 2,
-            cores: 
-                1 << CORE0_SHIFT | 
-                1 << CORE1_SHIFT,
-            bsp: 0,
-        },
-    ],
-};
+violet::system_config! {
+    SYSTEM_CONFIG: SystemConfig<NUM_OF_CONTAINERS> = SystemConfig {
+        num_of_cpus: NUM_OF_CPUS,
+        stack_size: STACK_SIZE,
+        num_of_containers: 1,
+        container: [
+            ContainerConfig {
+                id: 1,
+                num_of_cpus: 2,
+                cores: 
+                    1 << CORE0_SHIFT | 
+                    1 << CORE1_SHIFT,
+                bsp: 0,
+            },
+        ],
+    }
+}
 
 fn setup() {
     create_container();

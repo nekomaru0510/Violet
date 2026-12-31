@@ -188,9 +188,17 @@ violetのモジュールを、層ごとに示す。
 
 ### 4.3. 構成の記述
 
-コンテナの構成は、プロジェクトが`SystemConfig`として記述し、専用のリンカセクション（`.system_config.start`）に配置する。violetは起動時にこれを読み、各pCPUが属するコンテナを決める。1つのプロジェクトにつき`SystemConfig`は1つで、全コンテナの構成を含む。
+コンテナの構成は、プロジェクトが`SystemConfig`として、`system_config!`マクロで記述する。マクロは、`SystemConfig`を専用のリンカセクション（`.system_config.start`）に配置し、pCPUごとのスタックを`SystemConfig`のpCPU数とスタックの大きさから確保する。violetは起動時にこれを読み、各pCPUが属するコンテナを決める。1つのプロジェクトにつき`SystemConfig`は1つで、全コンテナの構成を含む。`SystemConfig`は実行中に書き換えない。
 
-| 項目 | 意味 |
+| 項目（システム全体） | 意味 |
+|---|---|
+| `num_of_cpus` | 機器全体のpCPUの数 |
+| `stack_size` | pCPUごとのスタックの大きさ（カーネル用とトラップ用のそれぞれ） |
+| `num_of_containers` | コンテナの数 |
+| `container` | 各コンテナの構成（下表） |
+
+
+| 項目（コンテナごと） | 意味 |
 |---|---|
 | `id` | コンテナID（1始まり。0は「コンテナなし」） |
 | `cores` | コンテナに属するpCPUのビットマップ |

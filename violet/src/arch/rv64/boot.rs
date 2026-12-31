@@ -17,24 +17,27 @@ pub extern "C" fn _start() {
         .option norelax
         .align 8
                 /* a0 ... hartid */
-                li      t0, 1        
-                li      t1, 15
-                sll     t0, t0, t1
-                // [todo fix] mul instruction is not wanted, 
-                // but if only shift operation is used, 
-                // sp will be broken by optimization
-                mul     t0, t0, a0          
-                la      sp, __KERNEL_SP_BOTTOM
-                sub     sp, sp, t0
+                /* sp = __STACK_START + (hartid + 1) * stack_size */
+                la      t0, __SYSTEM_CONFIG_START
+                ld      t1, 0(t0)           /* num_of_cpus */
+                bgeu    a0, t1, 2f          /* no stack for this hart */
+                ld      t1, 8(t0)           /* stack_size */
+                addi    t0, a0, 1
+                mul     t0, t0, t1
+                la      sp, __STACK_START
+                add     sp, sp, t0
 
                 j       setup_boot
+        2:
+                wfi
+                j       2b
         ",
         options(noreturn)
         );
     }
 }
 
-/// Entry point for BSP
+/// Entry point for AP
 #[cfg(target_arch = "riscv64")]
 #[export_name = "_start_ap"]
 #[naked]
@@ -44,17 +47,20 @@ pub extern "C" fn _start_ap() {
         asm! ("
         .align 8
                 /* a0 ... hartid, a1 ... next function */
-                li      t0, 1        
-                li      t1, 15
-                sll     t0, t0, t1
-                // [todo fix] mul instruction is not wanted, 
-                // but if only shift operation is used, 
-                // sp will be broken by optimization
-                mul     t0, t0, a0
-                la      sp, __KERNEL_SP_BOTTOM
-                sub     sp, sp, t0
+                /* sp = __STACK_START + (hartid + 1) * stack_size */
+                la      t0, __SYSTEM_CONFIG_START
+                ld      t1, 0(t0)           /* num_of_cpus */
+                bgeu    a0, t1, 2f          /* no stack for this hart */
+                ld      t1, 8(t0)           /* stack_size */
+                addi    t0, a0, 1
+                mul     t0, t0, t1
+                la      sp, __STACK_START
+                add     sp, sp, t0
 
-                j setup_ap
+                j       setup_ap
+        2:
+                wfi
+                j       2b
         ",
         options(noreturn)
         );

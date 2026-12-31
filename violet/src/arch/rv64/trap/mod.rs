@@ -157,25 +157,9 @@ pub extern "C" fn _start_trap() {
         .align 8
             csrrw tp, sscratch, tp
             sd  sp, 8(tp)
-            sd  t0, 16(tp)
-            
-            // Set the stack size
-            li  t0, 1
+
+            // Switch to the trap stack of this CPU
             ld  sp, 24(tp)
-            
-            // Get core id
-            ld  t0, 0(tp)
-
-            // [todo fix] mul instruction is not wanted, 
-            // but if only shift operation is used, 
-            // sp will be broken by optimization
-            mul t0, t0, sp
-
-            la  sp, __KERNEL_TRAP_SP_BOTTOM
-            sub sp, sp, t0
-            
-            // Restore t0
-            ld  t0, 16(tp)
 
             // Registers: 32 registers and sepc (34 to keep sp 16-byte aligned)
             addi sp, sp, -34*8
