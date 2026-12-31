@@ -177,7 +177,8 @@ pub extern "C" fn _start_trap() {
             // Restore t0
             ld  t0, 16(tp)
 
-            addi sp, sp, -32*8
+            // Registers: 32 registers and sepc (34 to keep sp 16-byte aligned)
+            addi sp, sp, -34*8
 
             // Store registers
             sd   x0, 0*8(sp)
