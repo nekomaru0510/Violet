@@ -45,6 +45,7 @@ impl VirtualMachine {
     pub fn reset(&self) {
         // Default setup before guest boot
         Hyp::init();
+        Hyp::reset();
     }
 
     pub fn run(&self) {
