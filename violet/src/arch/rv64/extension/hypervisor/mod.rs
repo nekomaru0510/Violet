@@ -8,7 +8,7 @@ use crate::arch::rv64::csr::vsip::Vsip;
 use crate::arch::rv64::csr::vsscratch::Vsscratch;
 use crate::arch::traits::hypervisor::HypervisorT;
 use crate::arch::traits::TraitArch;
-use crate::arch::traits::mmu::{TraitPageTable};
+use crate::arch::traits::mmu::{PageEntryAttribute, TraitPageEntry, TraitPageTable};
 
 use rv64::Rv64;
 use rv64::regs::Registers;
@@ -102,6 +102,88 @@ impl HypervisorT for Hext {
         }
         // Flush TLB
         unsafe { hfence_gvma_gaddr(vaddr >> 2); }
+    }
+
+    fn set_attribute(vaddr: usize, attr: PageEntryAttribute) {
+        match Hext::get_paging_mode() {
+            PagingMode::Sv39x4 => {
+                let entry = unsafe {
+                    transmute::<usize, &mut sv39::PageTableSv39>(
+                        Hext::get_table_addr()
+                    ).get_page_entry(vaddr)
+                };
+
+                match entry {
+                    Some(e) => {
+                        e.set_attribute(attr);
+                        // Flush TLB
+                         unsafe { hfence_gvma_gaddr(vaddr >> 2) };
+                    }
+                    None => {}
+                }
+
+            }
+            PagingMode::Sv48x4 => {
+                let entry = unsafe {
+                    transmute::<usize, &mut sv48::PageTableSv48>(
+                        Hext::get_table_addr()
+                    ).get_page_entry(vaddr)
+                };
+
+                match entry {
+                    Some(e) => {
+                        e.set_attribute(attr);
+                        // Flush TLB
+                        unsafe { hfence_gvma_gaddr(vaddr >> 2) };
+                    }
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn set_attributes(vaddr: usize, attrs: &[PageEntryAttribute]) {
+        match Hext::get_paging_mode() {
+            PagingMode::Sv39x4 => {
+                let entry = unsafe {
+                    transmute::<usize, &mut sv39::PageTableSv39>(
+                        Hext::get_table_addr()
+                    ).get_page_entry(vaddr)
+                };
+
+                match entry {
+                    Some(e) => {
+                        for attr in attrs {
+                            e.set_attribute(*attr);
+                        }
+                        // Flush TLB
+                         unsafe { hfence_gvma_gaddr(vaddr >> 2) };
+                    }
+                    None => {}
+                }
+
+            }
+            PagingMode::Sv48x4 => {
+                let entry = unsafe {
+                    transmute::<usize, &mut sv48::PageTableSv48>(
+                        Hext::get_table_addr()
+                    ).get_page_entry(vaddr)
+                };
+
+                match entry {
+                    Some(e) => {
+                        for attr in attrs {
+                            e.set_attribute(*attr);
+                        }
+                        // Flush TLB
+                        unsafe { hfence_gvma_gaddr(vaddr >> 2) };
+                    }
+                    None => {}
+                }
+            }
+            _ => {}
+        }
     }
 
     // Translate virtual address to physical address
