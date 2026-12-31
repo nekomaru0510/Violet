@@ -113,6 +113,16 @@ impl VPlic {
         }
     }
 
+    /// Physical CPU ID of a vCPU, if the vCPU is configured
+    /// (None for a vCPU outside the configuration, or one set to usize::MAX)
+    /// * `vcpuid` - vCPU ID
+    fn v2p_cpu(&self, vcpuid: usize) -> Option<usize> {
+        match self.v2p_cpu.get(vcpuid) {
+            Some(&p) if p < get_num_of_cpus() => Some(p),
+            _ => None,
+        }
+    }
+
     /* Setup for vplic for virtual machine mode */
     pub fn enable_vmmode(&mut self) {
         self.mode = PrivilegeMode::ModeM;
@@ -144,12 +154,17 @@ impl VPlic {
         let vcpuid = context / 2;
         let word_idx = (addr - BASE_ADDRESS - INT_ENABLE0_CONTEXT0 - INT_ENABLE0_CONTEXT_OFFSET * context) / 4;
 
+        let pcpuid = match self.v2p_cpu(vcpuid) {
+            Some(p) => p,
+            None => return, // If the vcpu is not configured, do nothing
+        };
+
         self.enable[context][word_idx] = val;
 
         /* Set all interrupts to trigger into HS-mode */
         write_raw(
             BASE_ADDRESS + INT_ENABLE0_CONTEXT0
-                + self.v2p_cpu[vcpuid] * INT_ENABLE0_HART_OFFSET
+                + pcpuid * INT_ENABLE0_HART_OFFSET
                 + INT_ENABLE0_CONTEXT_OFFSET
                 + word_idx * 4,
             val
@@ -166,12 +181,17 @@ impl VPlic {
     fn priority_threshold_write(&mut self, addr: usize, val: u32) {
         let context = (addr - BASE_ADDRESS - PRIO_THRESHOLD_CONTEXT0) / PRIO_THRESHOLD_CONTEXT_OFFSET;
         let vcpuid = context / 2;
+        let pcpuid = match self.v2p_cpu(vcpuid) {
+            Some(p) => p,
+            None => return, // If the vcpu is not configured, do nothing
+        };
+
         self.priority_threshold[context] = val;
 
         /* Set all interrupts to trigger into HS-mode */
         write_raw(
             BASE_ADDRESS + PRIO_THRESHOLD_CONTEXT0
-                + self.v2p_cpu[vcpuid] * PRIO_THRESHOLD_HART_OFFSET
+                + pcpuid * PRIO_THRESHOLD_HART_OFFSET
                 + PRIO_THRESHOLD_CONTEXT_OFFSET,
             val,
         );
