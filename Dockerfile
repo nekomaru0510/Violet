@@ -1,10 +1,13 @@
 # All-in-one environment (so it takes a long time to build)
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 
 ENV RISCV=/opt/riscv
 ENV PATH=$RISCV/bin:/root/.cargo/bin:$PATH
 ENV MAKEFLAGS=-j4
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+ENV DEBIAN_FRONTEND noninteractive
+
 WORKDIR $RISCV
 
 # ============ Basic Environment Violet ============
@@ -36,7 +39,7 @@ RUN cd ${RISCV} && \
 	git checkout 51113fe
 RUN	cd ${RISCV}/opensbi && \
 	apt install -y gcc-riscv64-linux-gnu && \
-	make CROSS_COMPILE=riscv64-linux-gnu- PLATFORM=generic FW_JUMP_ADDR=0x80100000
+	make CROSS_COMPILE=riscv64-linux-gnu- PLATFORM=generic FW_JUMP_ADDR=0x80100000 PLATFORM_RISCV_ISA=rv64imafdc_zifencei
 
 # ============ GuestOS ============
 
@@ -60,7 +63,10 @@ RUN cd ${RISCV} && \
 	cd ${RISCV}/busybox && \
 	git checkout 1_33_2 && \
 	make defconfig && \
-	sed -i -e "s/# CONFIG_STATIC is not set/CONFIG_STATIC=y/g" .config	
+	sed -i -e "s/# CONFIG_STATIC is not set/CONFIG_STATIC=y/g" .config && \
+	# Disable TC (Traffic Control) features to avoid CBQ compilation errors
+	sed -i 's/CONFIG_TC=y/# CONFIG_TC is not set/' .config && \
+	sed -i 's/CONFIG_FEATURE_TC_INGRESS=y/# CONFIG_FEATURE_TC_INGRESS is not set/' .config
 RUN	cd ${RISCV}/busybox && \
     export ARCH=riscv && \
 	export CROSS_COMPILE=riscv64-linux-gnu- && \
