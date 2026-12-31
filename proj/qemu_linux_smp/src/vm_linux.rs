@@ -269,7 +269,7 @@ pub fn boot_linux_bsp() {
     /* MMIO */
     {
         let mut vplic = VPlic::new();
-        vplic.set_vcpu_config([0, 1]); /* vcpu0 ... pcpu1 */
+        vplic.set_vcpu_config(&[0, 1]); /* vcpu0 ... pcpu1 */
         let mut vdev_map = vm.dev.write();
         vdev_map.register(0x0c00_0000, 0x0400_0000, vplic);
     }

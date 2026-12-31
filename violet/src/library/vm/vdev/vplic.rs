@@ -11,11 +11,16 @@ use crate::arch::rv64::extension::hypervisor::Hext;
 use crate::arch::rv64::trap::int::Interrupt;
 use crate::arch::rv64::PrivilegeMode;
 use crate::arch::traits::TraitArch;
-use crate::environment::{Arch, NUM_OF_CPUS};
+use crate::environment::Arch;
+use crate::system::config::get_num_of_cpus;
 use crate::environment::resource::{get_resources, BorrowResource, ResourceType}; /* [todo delete] */
 
 const NUM_OF_IRQS: usize = 1024;
-const NUM_OF_CONTEXTS: usize = NUM_OF_CPUS * 2;
+/// Number of contexts per hart (M-mode and S-mode)
+const CONTEXTS_PER_HART: usize = 2;
+
+extern crate alloc;
+use alloc::vec::Vec;
 
 #[repr(C)]
 #[repr(align(4096))]
@@ -23,11 +28,15 @@ pub struct VPlic {
     pending_count: usize,
     priority: [u32; NUM_OF_IRQS],
     pending: [u32; NUM_OF_IRQS / 32],
-    claimed: [[u32; NUM_OF_IRQS / 32]; NUM_OF_CONTEXTS],
-    enable: [[u32; NUM_OF_IRQS / 32]; NUM_OF_CONTEXTS],
-    priority_threshold: [u32; NUM_OF_CONTEXTS],
-    v2p_cpu: [usize; NUM_OF_CPUS],
-    p2v_cpu: [usize; NUM_OF_CPUS],
+    // Indexed by the context (2 per vCPU)
+    claimed: Vec<[u32; NUM_OF_IRQS / 32]>,
+    enable: Vec<[u32; NUM_OF_IRQS / 32]>,
+    priority_threshold: Vec<u32>,
+    /// Physical CPU ID of each vCPU, indexed by the vCPU ID
+    v2p_cpu: Vec<usize>,
+    /// vCPU ID on each physical CPU, indexed by the physical CPU ID
+    /// (usize::MAX if none)
+    p2v_cpu: Vec<usize>,
     mode: PrivilegeMode,
 }
 
@@ -62,28 +71,45 @@ const ADDRESS_RANGE: usize = 0x400_0000;
 const MASK: usize = 0x3ff_ffff;
 
 impl VPlic {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         VPlic {
             pending_count: 0,
             priority: [0; NUM_OF_IRQS],
             pending: [0; NUM_OF_IRQS / 32],
-            claimed: [[0; NUM_OF_IRQS / 32]; NUM_OF_CONTEXTS],
-            enable: [[0; NUM_OF_IRQS / 32]; NUM_OF_CONTEXTS],
-            priority_threshold: [0; NUM_OF_CONTEXTS],
-            v2p_cpu: [0; NUM_OF_CPUS],
-            p2v_cpu: [usize::MAX; NUM_OF_CPUS],
+            claimed: Vec::new(),
+            enable: Vec::new(),
+            priority_threshold: Vec::new(),
+            v2p_cpu: Vec::new(),
+            p2v_cpu: Vec::new(),
             mode: PrivilegeMode::ModeS,
         }
     }
 
-    pub fn set_vcpu_config(&mut self, v2p_cpu: [usize; NUM_OF_CPUS]) {
-        self.v2p_cpu = v2p_cpu;
-        for idx in 0..NUM_OF_CPUS {
-            let pidx = self.v2p_cpu[idx];
-            if pidx >= NUM_OF_CPUS {
-                continue;
+    /// Set the physical CPU of each vCPU
+    /// * `v2p_cpu` - Physical CPU ID of each vCPU, indexed by the vCPU ID
+    pub fn set_vcpu_config(&mut self, v2p_cpu: &[usize]) {
+        let num_of_contexts = v2p_cpu.len() * CONTEXTS_PER_HART;
+        self.v2p_cpu = v2p_cpu.to_vec();
+        self.claimed = alloc::vec![[0; NUM_OF_IRQS / 32]; num_of_contexts];
+        self.enable = alloc::vec![[0; NUM_OF_IRQS / 32]; num_of_contexts];
+        self.priority_threshold = alloc::vec![0; num_of_contexts];
+
+        // SystemConfig is not changed at run time, so the size stays valid
+        let num_of_cpus = get_num_of_cpus();
+        self.p2v_cpu = alloc::vec![usize::MAX; num_of_cpus];
+        for (vcpuid, &pcpuid) in v2p_cpu.iter().enumerate() {
+            if pcpuid < num_of_cpus {
+                self.p2v_cpu[pcpuid] = vcpuid;
             }
-            self.p2v_cpu[self.v2p_cpu[idx]] = idx;
+        }
+    }
+
+    /// vCPU ID that runs on the physical CPU, if any
+    /// * `cpu_id` - Physical CPU ID
+    fn p2v_cpu(&self, cpu_id: usize) -> Option<usize> {
+        match self.p2v_cpu.get(cpu_id) {
+            Some(&v) if v != usize::MAX => Some(v),
+            _ => None,
         }
     }
 
@@ -250,11 +276,15 @@ impl VPlic {
     /* Call when priority, pending, priotity_threshold, claimed are changed */
     fn update_state(&mut self) {
         // Currently, only either M-mode or S-mode is supported
+        let vcpuid = match self.p2v_cpu(Arch::get_cpuid()) {
+            Some(v) => v,
+            None => return,
+        };
         let context = match self.mode {
             // M-mode
-            PrivilegeMode::ModeM => self.p2v_cpu[Arch::get_cpuid()] * 2,
+            PrivilegeMode::ModeM => vcpuid * CONTEXTS_PER_HART,
             // S-mode
-            PrivilegeMode::ModeS => self.p2v_cpu[Arch::get_cpuid()] * 2 + 1,
+            PrivilegeMode::ModeS => vcpuid * CONTEXTS_PER_HART + 1,
             _ => return,
         };
         

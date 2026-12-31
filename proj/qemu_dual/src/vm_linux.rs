@@ -179,7 +179,7 @@ pub fn boot_linux() {
     /* MMIO */
     {
         let mut vplic = VPlic::new();
-        vplic.set_vcpu_config([boot_core, 0]); /* vcpu0 ... pcpu1 */
+        vplic.set_vcpu_config(&[boot_core, 0]); /* vcpu0 ... pcpu1 */
         vm.dev.write().register(0x0c00_0000, 0x0400_0000, vplic);
     } // Drop dev guard
     
