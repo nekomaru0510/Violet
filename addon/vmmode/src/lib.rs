@@ -30,7 +30,6 @@ use violet::arch::rv64::regs::*;
 use violet::arch::rv64::instruction::ret::Ret;
 use violet::arch::traits::hypervisor::HypervisorT;
 use violet::library::vm::VirtualMachineRef;
-use core::ptr::write_unaligned;
 
 pub fn init(vm: &VirtualMachineRef) {
     Hext::set_delegation_exc(TrapVector::ILLEGAL_INSTRUCTION);
@@ -84,9 +83,8 @@ fn do_illegal_instruction(sp: *mut usize) {
                 Ret::Mret(_r) => {
                     // replace mret instruction with sret instruction
                     // may be better to emulate mret instruction
-                    // There is a possibility that the instruction alignment is not correct due to the compressed instruction
-                    // -> use write_unaligned instead of write_volatile
-                    unsafe { write_unaligned(pepc as *mut u32, 0x10200073); }
+                    // The address may be only 2-byte aligned due to compressed instructions
+                    Instruction::write32(pepc, 0x10200073);
                     return;
                 },
                 _ => {

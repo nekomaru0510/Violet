@@ -4,8 +4,8 @@
 //! RISC-V instructions
 
 use core::arch::asm;
-use core::arch::riscv64::{hlvx_hu, hlvx_wu};
-use core::ptr::read_unaligned;
+use core::arch::riscv64::{fence_i, hlvx_hu, hlvx_wu};
+use core::ptr::{read_unaligned, write_unaligned};
 
 pub mod csr;
 pub mod env;
@@ -20,6 +20,24 @@ pub enum Instruction {}
 impl Instruction {
     pub fn fetch(addr: usize) -> usize {
         Self::mask(unsafe { read_unaligned(addr as *const usize) })
+    }
+
+    /// Write a compressed (2-byte) instruction at addr (2-byte aligned).
+    /// This hart fetches the new instruction afterwards (fence.i).
+    pub fn write16(addr: usize, inst: u16) {
+        unsafe {
+            write_unaligned(addr as *mut u16, inst);
+            fence_i();
+        }
+    }
+
+    /// Write a 32-bit (4-byte) instruction at addr (2-byte aligned).
+    /// This hart fetches the new instruction afterwards (fence.i).
+    pub fn write32(addr: usize, inst: u32) {
+        unsafe {
+            write_unaligned(addr as *mut u32, inst);
+            fence_i();
+        }
     }
 
     /// Fetch a guest instruction at addr (a guest virtual address, 2-byte aligned)
@@ -161,6 +179,25 @@ fn test_fetch_in_vm() -> Result<(), &'static str> {
     }
     if Instruction::fetch_in_vm(base + 10) != 0xfcf4_3423 {
         return Err("Failed to fetch a 32-bit instruction at a 2-byte aligned address");
+    }
+    Ok(())
+}
+
+#[test_case]
+fn test_write_instruction() -> Result<(), &'static str> {
+    // Writes only the bytes of the instruction, at a 2-byte aligned address
+    let mut buf: [u16; 8] = [0xffff; 8];
+    let base = buf.as_mut_ptr() as usize;
+    Instruction::write32(base + 2, 0x1020_0073); // sret
+    Instruction::write16(base + 6, 0x4501);      // c.li a0, 0
+    if Instruction::fetch(base + 2) != 0x1020_0073 {
+        return Err("write32: wrong instruction");
+    }
+    if Instruction::fetch(base + 6) != 0x4501 {
+        return Err("write16: wrong instruction");
+    }
+    if buf[0] != 0xffff || buf[4] != 0xffff {
+        return Err("wrote outside the instruction");
     }
     Ok(())
 }
