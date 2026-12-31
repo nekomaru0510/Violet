@@ -37,6 +37,20 @@ pub trait TraitPageEntry {
     fn invalid(&mut self);
     fn writable(&mut self);
     // Set page attribute
+    fn set_attribute(&mut self, attr: PageEntryAttribute);
+    fn clear_attribute(&mut self, attr: PageEntryAttribute);
 }
 
-
+/// Attribute of a page entry. Each architecture maps it to its own bits.
+#[derive(Clone, Copy)]
+pub enum PageEntryAttribute {
+    Valid,
+    Read,
+    Write,
+    Execute,
+    User,
+    Global,
+    Accessed,
+    Dirty,
+    Reserved,
+}

@@ -10,7 +10,7 @@ use crate::arch;
 use arch::rv64;
 use arch::traits::hypervisor::HypervisorT;
 use arch::traits::TraitArch;
-use arch::traits::mmu::{TraitPageTable};
+use arch::traits::mmu::{PageEntryAttribute, TraitPageEntry, TraitPageTable};
 
 use rv64::Rv64;
 use rv64::regs::Registers;
@@ -103,6 +103,30 @@ impl HypervisorT for Hext {
         }
         // Flush TLB
         unsafe { hfence_gvma_gaddr(vaddr >> 2); }
+    }
+
+    fn set_attribute(vaddr: usize, attr: PageEntryAttribute) {
+        Self::set_attributes(vaddr, &[attr]);
+    }
+
+    fn set_attributes(vaddr: usize, attrs: &[PageEntryAttribute]) {
+        let entry = match Hext::get_paging_mode() {
+            PagingMode::Sv39x4 => unsafe {
+                transmute::<usize, &mut sv39::PageTableSv39>(Hext::get_table_addr())
+                    .get_page_entry(vaddr)
+                    .map(|e| { for attr in attrs { e.set_attribute(*attr); } })
+            },
+            PagingMode::Sv48x4 => unsafe {
+                transmute::<usize, &mut sv48::PageTableSv48>(Hext::get_table_addr())
+                    .get_page_entry(vaddr)
+                    .map(|e| { for attr in attrs { e.set_attribute(*attr); } })
+            },
+            _ => None,
+        };
+        if entry.is_some() {
+            // Flush TLB
+            unsafe { hfence_gvma_gaddr(vaddr >> 2) };
+        }
     }
 
     // Translate virtual address to physical address

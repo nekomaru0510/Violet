@@ -11,7 +11,8 @@ pub mod sv48;
 
 use core::intrinsics::transmute;
 use crate::arch::rv64::mmu::sv48::PageTableSv48;
-use crate::arch::traits::mmu::TraitMmu;
+use crate::arch::traits::mmu::{PageEntryAttribute, TraitMmu};
+use crate::library::bitfield::BitField;
 
 type PageTable = PageTableSv48;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -142,3 +143,17 @@ impl Rv64Mmu {
     }
 }
 
+/// Bit field of a page attribute in the page entries (common to Sv39 and Sv48)
+pub fn page_attribute_field(attr: PageEntryAttribute) -> BitField {
+    match attr {
+        PageEntryAttribute::Valid => BitField { offset: 0, width: 1 },
+        PageEntryAttribute::Read => BitField { offset: 1, width: 1 },
+        PageEntryAttribute::Write => BitField { offset: 2, width: 1 },
+        PageEntryAttribute::Execute => BitField { offset: 3, width: 1 },
+        PageEntryAttribute::User => BitField { offset: 4, width: 1 },
+        PageEntryAttribute::Global => BitField { offset: 5, width: 1 },
+        PageEntryAttribute::Accessed => BitField { offset: 6, width: 1 },
+        PageEntryAttribute::Dirty => BitField { offset: 7, width: 1 },
+        PageEntryAttribute::Reserved => BitField { offset: 8, width: 2 },
+    }
+}

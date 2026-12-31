@@ -21,6 +21,7 @@ use crate::arch::rv64::mmu::get_new_root_page_table_addr_x4;
 use crate::arch::rv64::PagingMode;
 use crate::arch::traits::hypervisor::HypervisorT;
 use crate::arch::traits::context::TraitContext;
+use crate::arch::traits::mmu::PageEntryAttribute;
 use crate::arch::traits::TraitCpu;
 use crate::environment::Arch;
 use crate::environment::Hyp;
@@ -125,6 +126,16 @@ impl VirtualMachine {
                 }
             }
         }
+    }
+
+    /// Set an attribute of the guest page that holds guest_paddr.
+    pub fn set_guest_page_attribute(&self, guest_paddr: usize, attr: PageEntryAttribute) {
+        Hyp::set_attribute(guest_paddr, attr);
+    }
+
+    /// Set several attributes of the guest page that holds guest_paddr at once.
+    pub fn set_guest_page_attributes(&self, guest_paddr: usize, attrs: &[PageEntryAttribute]) {
+        Hyp::set_attributes(guest_paddr, attrs);
     }
 
     /// Return the ID of the physical CPU running the given vCPU,
