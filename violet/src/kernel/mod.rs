@@ -27,6 +27,39 @@ use traits::sched::TraitSched;
 use crate::arch::rv64::instruction::Instruction; // [todo delete]
 
 
+extern "C" {
+    static mut __BSS_START: u8;
+    static mut __BSS_END: u8;
+    static mut __ROOT_PAGE_TABLE_START: u8;
+    static mut __ROOT_PAGE_TABLE_END: u8;
+    static mut __PAGE_TABLE_START: u8;
+    static mut __PAGE_TABLE_END: u8;
+}
+
+/// Fill the memory from start to end with zeros
+unsafe fn clear_region(start: *mut u8, end: *mut u8) {
+    core::ptr::write_bytes(start, 0, end as usize - start as usize);
+}
+
+/// Initialize the memory of violet, before any other code runs on the BSP
+/// and before the APs start.
+///
+/// The boot loader of a real board does not clear the memory, so this clears
+/// .bss and the page table pools.
+pub fn boot_init() {
+    unsafe {
+        clear_region(core::ptr::addr_of_mut!(__BSS_START), core::ptr::addr_of_mut!(__BSS_END));
+        clear_region(
+            core::ptr::addr_of_mut!(__ROOT_PAGE_TABLE_START),
+            core::ptr::addr_of_mut!(__ROOT_PAGE_TABLE_END),
+        );
+        clear_region(
+            core::ptr::addr_of_mut!(__PAGE_TABLE_START),
+            core::ptr::addr_of_mut!(__PAGE_TABLE_END),
+        );
+    }
+}
+
 fn idle_core() {
     Instruction::wfi();
 }

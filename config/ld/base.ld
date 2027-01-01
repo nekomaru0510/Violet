@@ -50,9 +50,14 @@ SECTIONS
         *(.system_config.start);
     } > RAM
 
+    /* bss: zero-initialized data, cleared at boot (kernel::boot_init) */
     .bss (NOLOAD) :
     {
+        __BSS_START = .;
+        *(.sbss .sbss.*);
         *(.bss .bss.*);
+        . = ALIGN(8);
+        __BSS_END = .;
     } > RAM
 
     .heap (NOLOAD) :
@@ -70,6 +75,7 @@ SECTIONS
         . = ALIGN(0x4000);
         __ROOT_PAGE_TABLE_START = .;
         *(.root_page_table .root_page_table.*)
+        __ROOT_PAGE_TABLE_END = .;
     } > RAM
 
     /* page_table: page tables below the root, defined by system_config! */
@@ -78,6 +84,7 @@ SECTIONS
         . = ALIGN(0x1000);
         __PAGE_TABLE_START = .;
         *(.page_table .page_table.*)
+        __PAGE_TABLE_END = .;
     } > RAM
 
     /* stack: per-CPU stacks, defined by system_config! in the project */

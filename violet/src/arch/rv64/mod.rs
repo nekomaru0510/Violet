@@ -259,6 +259,9 @@ impl Rv64 {
 #[cfg(target_arch = "riscv64")]
 #[no_mangle]
 pub extern "C" fn setup_boot(cpu_id: usize) {
+    // Clear the memory before anything else touches it
+    crate::kernel::boot_init();
+
     /* 
      * Rv64 structure is created on the stack. 
      * This stack isn't destroyed until finish hypervisor.
