@@ -11,6 +11,8 @@ mod riscv64 {
     pub type Hyp = Hext; // [todo fix] hypervisor extension is specified in Cargo.toml
     /// Root page table of a VM, allocated by system_config! in the project
     pub use crate::arch::rv64::mmu::RootPageTable;
+    /// Page table below the root, allocated by system_config! in the project
+    pub use crate::arch::rv64::mmu::PageTable;
 }
 
 #[cfg(target_arch = "riscv64")]

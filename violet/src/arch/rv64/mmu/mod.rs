@@ -14,13 +14,16 @@ use crate::arch::rv64::mmu::sv48::PageTableSv48;
 use crate::arch::traits::mmu::{PageEntryAttribute, TraitMmu};
 use crate::library::bitfield::BitField;
 
-type PageTable = PageTableSv48;
+/// Page table below the root for G-stage translation (Sv48x4: 4KiB, 4KiB aligned).
+/// The pool of them is allocated by system_config! in the project.
+pub type PageTable = PageTableSv48;
 use core::sync::atomic::{AtomicUsize, Ordering};
-use crate::system::config::get_max_vms;
+use crate::system::config::{get_max_page_tables, get_max_vms};
 
-pub const MAX_PAGE_TABLE: usize = 32;
-static mut PAGE_TABLE_ARRAY: [PageTable; MAX_PAGE_TABLE] =
-    [PageTable::empty(); MAX_PAGE_TABLE];
+extern "C" {
+    /// Start address of the page table pool (provided by linker script)
+    static __PAGE_TABLE_START: PageTable;
+}
 static PAGE_TABLE_IDX: AtomicUsize = AtomicUsize::new(0);
 
 /// Root page table for G-stage translation (Sv48x4: 16KiB, 16KiB aligned).
@@ -48,11 +51,12 @@ fn reserve(next: &AtomicUsize, limit: usize) -> usize {
     }).expect("Page table pool exhausted")
 }
 pub fn get_new_page_table_idx() -> usize {
-    reserve(&PAGE_TABLE_IDX, MAX_PAGE_TABLE)
+    reserve(&PAGE_TABLE_IDX, get_max_page_tables())
 }
 pub fn get_page_table_addr(idx: usize) -> usize {
-    assert!(idx < MAX_PAGE_TABLE, "Page table index out of range");
-    unsafe { core::ptr::addr_of!(PAGE_TABLE_ARRAY[idx]) as usize }
+    assert!(idx < get_max_page_tables(), "Page table index out of range");
+    let start = unsafe { core::ptr::addr_of!(__PAGE_TABLE_START) as usize };
+    start + idx * core::mem::size_of::<PageTable>()
 }
 pub fn get_new_page_table_addr() -> usize {
     get_page_table_addr(get_new_page_table_idx())

@@ -72,6 +72,14 @@ SECTIONS
         *(.root_page_table .root_page_table.*)
     } > RAM
 
+    /* page_table: page tables below the root, defined by system_config! */
+    .page_table (NOLOAD) :
+    {
+        . = ALIGN(0x1000);
+        __PAGE_TABLE_START = .;
+        *(.page_table .page_table.*)
+    } > RAM
+
     /* stack: per-CPU stacks, defined by system_config! in the project */
     .stack (NOLOAD) :
     {

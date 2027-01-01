@@ -188,13 +188,14 @@ violetのモジュールを、層ごとに示す。
 
 ### 4.3. 構成の記述
 
-コンテナの構成は、プロジェクトが`SystemConfig`として、`system_config!`マクロで記述する。マクロは、`SystemConfig`を専用のリンカセクション（`.system_config.start`）に配置し、`SystemConfig`の値から、pCPUごとのスタックと、VMごとのアドレス変換のページテーブルの領域を確保する。violetは起動時にこれを読み、各pCPUが属するコンテナを決める。1つのプロジェクトにつき`SystemConfig`は1つで、全コンテナの構成を含む。`SystemConfig`は実行中に書き換えない。
+コンテナの構成は、プロジェクトが`SystemConfig`として、`system_config!`マクロで記述する。マクロは、`SystemConfig`を専用のリンカセクション（`.system_config.start`）に配置し、`SystemConfig`の値から、pCPUごとのスタックと、アドレス変換のページテーブルの領域（VMごとのルートと、それ以外）を確保する。violetは起動時にこれを読み、各pCPUが属するコンテナを決める。1つのプロジェクトにつき`SystemConfig`は1つで、全コンテナの構成を含む。`SystemConfig`は実行中に書き換えない。
 
 | 項目（システム全体） | 意味 |
 |---|---|
 | `num_of_cpus` | 機器全体のpCPUの数 |
 | `stack_size` | pCPUごとのスタックの大きさ（カーネル用とトラップ用のそれぞれ） |
 | `max_vms` | 作成できるVMの最大数 |
+| `max_page_tables` | 全VMのアドレス変換に使う、ルート以外のページテーブルの数（1枚で2MiB分のゲストメモリを対応づける） |
 | `num_of_containers` | コンテナの数 |
 | `container` | 各コンテナの構成（下表） |
 
