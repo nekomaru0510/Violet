@@ -1,0 +1,4 @@
+.git
+**/target
+addon/violet_debug_bootloader/dist
+.deps

@@ -2,3 +2,4 @@ target/
 !.cargo/*
 .vscode
 .devcontainer
+/addon/violet_debug_bootloader/dist/
