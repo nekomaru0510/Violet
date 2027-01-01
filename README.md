@@ -35,6 +35,17 @@ Add the Rust riscv64 toolchain in the constructed environment:
 % rustup target add riscv64imac-unknown-none-elf
 ```
 
+For HiFive Premier P550, each project has its own Dockerfile and README with the board setup:
+
+| Project | Guests |
+| --- | --- |
+| [p550_linux](proj/p550_linux/) | Single-vCPU Linux |
+| [p550_linux_smp](proj/p550_linux_smp/) | Four-vCPU Linux |
+| [p550_freertos](proj/p550_freertos/) | FreeRTOS |
+| [p550_dual](proj/p550_dual/) | Linux and FreeRTOS |
+| [p550_bench](proj/p550_bench/) | Interrupt latency benchmark |
+| [p550_bench_vmmode](proj/p550_bench_vmmode/) | CSR and CLINT emulation benchmark |
+
 ## Build and Test Instructions
 Please refer to the README.md of each project (under [`proj`]("/workspaces/Violet/proj")) for build and test instructions.
 To run tests for the [`violet`]("/workspaces/Violet/violet") crate, execute [`cargo test`]("Go to definition") in the [`violet`]("/workspaces/Violet/violet") directory:
