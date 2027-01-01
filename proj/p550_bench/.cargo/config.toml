@@ -1,0 +1,18 @@
+[profile.dev]
+opt-level = 3
+overflow-checks = false
+
+[target.hifive_premier_p550]
+runner = "./tools/run.sh "
+
+
+[build]
+target = "../../violet/src/environment/hifive_premier_p550/hifive_premier_p550.json"
+rustflags = [
+    "-C", "link-arg=-T../../violet/src/environment/hifive_premier_p550/hifive_premier_p550.ld",
+]
+
+[unstable]
+build-std = ["core", "compiler_builtins", "alloc"]
+build-std-features = ["compiler-builtins-mem"]
+unstable-options = true
